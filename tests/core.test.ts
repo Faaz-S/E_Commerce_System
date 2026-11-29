@@ -1,0 +1,52 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cartAddSchema, catalogSchema, checkoutSchema, productSchema, salesSchema } from "../src/lib/validation";
+import { emptyAddress, localDestination } from "../src/lib/store";
+import { hashPassword, verifyPassword } from "../src/server/password";
+import { csvCell, salesRange } from "../src/server/services/admin";
+import { simulatePayment } from "../src/server/services/commerce";
+
+test("passwords are salted, verified, and rejected when incorrect or missing", async () => {
+  const password = "TestPassword!123";
+  const [first, second] = await Promise.all([hashPassword(password), hashPassword(password)]);
+  assert.notEqual(first, second);
+  assert.ok(!first.includes(password));
+  assert.equal(await verifyPassword(password, first), true);
+  assert.equal(await verifyPassword("different", first), false);
+  assert.equal(await verifyPassword(password, undefined), false);
+});
+
+test("cart, catalogue, image and date inputs are validated", () => {
+  assert.equal(cartAddSchema.safeParse({ productId: "one", quantity: -1 }).success, false);
+  assert.equal(cartAddSchema.safeParse({ productId: "one", quantity: 1.5 }).success, false);
+  assert.equal(catalogSchema.safeParse({ sort: "unknown" }).success, false);
+  assert.equal(salesSchema.safeParse({ from: "2026-12-01", to: "2026-11-30" }).success, false);
+  assert.equal(productSchema.shape.image.safeParse("javascript:alert(1)").success, false);
+  assert.equal(productSchema.shape.image.safeParse("/images/laptop.jpg").success, true);
+});
+
+test("checkout requires a complete address and preset simulated card", () => {
+  const address = { ...emptyAddress, name: "Test Buyer", line1: "100 Demo Lane", city: "Toronto", region: "ON", postal: "M5V 1A1" };
+  const payload = { requestId: "00000000-0000-4000-8000-000000000001", expectedTotal: 4999, shipping: address, billing: address, payment: "visa", outcome: "approve" };
+  assert.equal(checkoutSchema.safeParse(payload).success, true);
+  assert.equal(checkoutSchema.safeParse({ ...payload, payment: "4111111111111111" }).success, false);
+  assert.equal(checkoutSchema.safeParse({ ...payload, billing: { ...address, city: "" } }).success, false);
+  assert.doesNotThrow(() => simulatePayment("approve"));
+  assert.throws(() => simulatePayment("decline"), { message: "Credit Card Authorization Failed." });
+});
+
+test("return destinations remain same-origin", () => {
+  assert.equal(localDestination("/checkout"), "/checkout");
+  for (const url of ["https://elsewhere.example", "//elsewhere.example", "//signal.example", "/\\elsewhere.example", "/\t/elsewhere.example"]) {
+    assert.equal(localDestination(url), "/account");
+  }
+});
+
+test("sales dates include the final UTC day and CSV escapes text safely", () => {
+  const range = salesRange({ from: "2026-11-29", to: "2026-11-30" });
+  assert.equal(range.from?.toISOString(), "2026-11-29T00:00:00.000Z");
+  assert.equal(range.until?.toISOString(), "2026-12-01T00:00:00.000Z");
+  assert.equal(csvCell('A "quoted" name'), '"A ""quoted"" name"');
+  assert.equal(csvCell("=1+2"), "\"'=1+2\"");
+});
+

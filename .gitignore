@@ -1,0 +1,14 @@
+node_modules/
+/src/generated/prisma/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+.vercel/
+.local-tools/
+.local-db/
+.local-run/
+playwright-report/
+test-results/
+

@@ -1,0 +1,136 @@
+# Signal Supply
+## EECS 4413 project design report draft
+
+The implementation, diagrams and test plan below can be adapted to the instructor's submission template. Add your team member names, verified contributions, course-required AI-use disclosure, and the final deployment URL before submitting.
+
+## 1. Scope and actors
+
+Signal Supply is a sample Canadian electronics retailer. Guests can use the same catalogue, product details and cart as returning customers. A customer account unlocks checkout, purchase history, a wishlist and product reviews. Store administrators manage catalogue records and stock, inspect sales and edit customer profiles. A customer and an administrator sign in through the same form. Server-side role and ownership checks determine which resources each account can access.
+
+The project supports a repeatable class demonstration with 12 products in six categories, four historical orders, and seeded customer and administrator accounts. There are examples of normal stock, low stock and zero stock.
+
+## 2. Design goals and decisions
+
+The system uses Next.js for both the web UI and REST API. A single deployment keeps the local setup and deployment small. Logical tiers still have separate responsibilities. The browser uses JSON over HTTP, controllers authorize and validate requests, services coordinate operations, and the DAO layer manages persistence. PostgreSQL supports concurrent stock changes and stores the records needed by customers and administrators.
+
+Products, reviews, accounts, sessions, orders and carts use the database. Sample content is installed by a seed script that preserves existing inventory and profiles on rerun. The application uses integer cents for prices and displays CAD. The demonstration totals sum line prices and quantities.
+
+## 3. MVC, DAO and module diagram
+
+```mermaid
+classDiagram
+  class StoreView {
+    +submitForm()
+    +displayResults()
+  }
+  class RouteHandler {
+    +parseRequest()
+    +returnResponse()
+  }
+  class IdentityService {
+    +authenticate()
+    +signIn()
+    +requireUser()
+  }
+  class CommerceService {
+    +summarizeCart()
+    +checkout()
+  }
+  class CatalogRepository {
+    +listProducts()
+    +productDetail()
+    +updateProduct()
+  }
+  class OrderRepository {
+    +placeOrder()
+    +filterOrders()
+  }
+  class PostgreSQL
+  StoreView --> RouteHandler : JSON over HTTP
+  RouteHandler --> IdentityService : authorize
+  RouteHandler --> CommerceService : process cart or checkout
+  RouteHandler --> CatalogRepository : catalogue queries
+  CommerceService --> OrderRepository : transaction
+  CatalogRepository --> PostgreSQL : Prisma
+  OrderRepository --> PostgreSQL : Prisma
+```
+
+The diagram represents TypeScript modules and their responsibilities. Read-only catalogue and admin controllers call repositories directly when the operation needs no additional business rules. The [architecture reference](ARCHITECTURE.md) lists the complete route surface and modules.
+
+## 4. Database design
+
+```mermaid
+erDiagram
+  USER ||--o{ SESSION : authenticates
+  USER ||--o{ ORDER : places
+  USER ||--o{ WISHLIST : saves
+  USER ||--o{ REVIEW : writes
+  PRODUCT ||--o{ CART_LINE : appears_in
+  PRODUCT ||--o{ ORDER_ITEM : references
+  PRODUCT ||--o{ STOCK_MOVEMENT : records
+  PRODUCT ||--o{ WISHLIST : is_saved
+  PRODUCT ||--o{ REVIEW : receives
+  ORDER ||--|{ ORDER_ITEM : contains
+```
+
+Users have a unique normalized email and an assigned role. Session rows contain digests of random tokens plus expiry times. A product has a stable slug and a current price, category, brand, condition, stock count and active state. An inventory adjustment records a delta, reason and timestamp.
+
+The cart uses a composite key of owner and product. An owner can represent an anonymous browser or a customer account. Orders and order lines capture the display values and prices used at purchase. An order can still be inspected after staff edit customer details or remove the product from the public catalogue. A unique user and request ID pair prevents duplicate orders when confirmation is retried.
+
+## 5. Customer use cases
+
+The catalogue filters by category and brand, matches typed terms against product names and descriptions, and supports price and name sorting. The product screen shows the stock count and links to related items. A guest can build a cart and return to the catalogue with the selection intact. The browser recomputes cart totals immediately and then reconciles them with the result from the server.
+
+The checkout screen offers login and registration to guests. Registration from checkout collects the default saved addresses and demo card. Existing customers can accept their saved details or fill out temporary order information. The account page edits defaults and links to detailed purchase history. Successful orders preserve the shipping, billing and payment details submitted for that order.
+
+## 6. Payment and concurrency
+
+```mermaid
+sequenceDiagram
+  actor Buyer
+  participant API as Checkout controller
+  participant Service as Commerce service
+  participant DB as Order DAO and PostgreSQL
+  Buyer->>API: Confirm order
+  API->>Service: Authorized customer and validated form
+  Service->>DB: Lock cart and load current quantities
+  DB->>Service: Run payment simulation
+  alt Declined
+    Service-->>API: HTTP 402
+    API-->>Buyer: Credit Card Authorization Failed.
+  else Approved
+    DB->>DB: Decrement stock conditionally
+    DB->>DB: Insert order and history, clear cart
+    DB-->>API: Commit and return order ID
+    API-->>Buyer: Open order confirmation
+  end
+```
+
+Stock can change after a shopper adds an item. Checkout rechecks availability using a transaction and conditional row updates. When two buyers compete for the last unit, one update succeeds and the other transaction returns a conflict. Consistent row-lock order reduces contention between multi-item orders. A declined payment or an inventory conflict leaves the cart available for correction or retry.
+
+## 7. Administrator use cases
+
+Sales views filter order snapshots by buyer name or email, order item name and UTC date range. The order detail includes the quantities and unit prices at the time of sale. Revenue, units and daily sales reflect the matching orders. The CSV report includes one row per order item and escapes spreadsheet formula prefixes.
+
+The inventory view creates and edits products, including condition, price, stock and image URL. It also removes catalogue listings and shows recent stock movements. A stock edit made from an outdated admin form is rejected when another transaction has changed the quantity. The customer view shows current contact, billing and shipping details and historical orders.
+
+## 8. Security and data handling
+
+Passwords are salted and hashed with scrypt. Sessions are represented by opaque random tokens stored in HTTP-only cookies, with digest and expiration on the server. Authorization is checked on admin resource access and customer order reads. Registration validates profile fields and creates customers. Stock and checkout rules run on the server independently of browser control states. Prisma uses parameterized queries, including the explicit locking queries.
+
+The payment method is a preset test choice. Persisted order data contains the demo brand and last four digits. The payment result is selected in the checkout UI so the success and failure paths are reproducible during a demonstration.
+
+## 9. Testing, deployment and implementation challenges
+
+Unit tests exercise password handling, input validation, payment simulation, URL handling and report formatting. Browser and HTTP tests cover the real Next.js and PostgreSQL flow from guest shopping through order confirmation, plus role boundaries, admin edits and competing checkouts. See the [feature checklist](FEATURE_CHECKLIST.md) for the actual verification results.
+
+Two areas needed particular care. Guest and customer carts need a stable identity across navigation, login and logout. The transaction-scoped cart lock keeps merging, updates and checkout consistent for an owner. Inventory can change after the cart is loaded. Conditional decrements and stored order snapshots preserve stock and order history even after later catalogue edits.
+
+The [setup instructions](../README.md) cover GitHub publication, Neon database setup, and Vercel deployment and verification.
+
+## 10. Bonus features and team record
+
+Implemented additions include a saved cart, wishlist, five-star reviews, low-stock labels, sales-based featured products, related recommendations, inventory history, a sales chart, CSV export and editable product image URLs. The featured section ranks best sellers and fills available slots with curated products.
+
+Include the final division of work for customer views, API and data access, testing, deployment and the report. Include the public Vercel address used during your demonstration. Add the course-required disclosure using your team's actual workflow.
+
