@@ -34,8 +34,14 @@ export const checkoutSchema = z.object({
   shipping: addressSchema,
   billing: addressSchema,
   payment: paymentSchema,
-  outcome: z.enum(["approve", "decline"]),
+  // "auto" lets the payment service's rule decide; "approve"/"decline" force a test result.
+  outcome: z.enum(["auto", "approve", "decline"]).default("auto"),
   allowAdminReview: z.boolean().default(false),
+});
+export const paymentAuthorizeSchema = z.object({
+  amount: z.number().int().min(1).max(2_147_483_647),
+  card: paymentSchema,
+  testOutcome: z.enum(["approve", "decline"]).optional(),
 });
 const productImage = z.string().trim().max(500).refine((value) => {
   if (/^\/images\/[a-zA-Z0-9_-]+\.(jpg|jpeg|webp|png|avif)$/i.test(value)) return true;

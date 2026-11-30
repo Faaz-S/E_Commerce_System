@@ -128,6 +128,19 @@ model DeclinedPayment {
   @@index([createdAt])
 }
 
+// One row per request to the mock payment service. The auto-increment ID is
+// the request number, which the "decline every 3rd request" rule uses.
+model PaymentAuthorization {
+  id        Int      @id @default(autoincrement())
+  amount    Int
+  cardBrand String
+  cardLast4 String
+  approved  Boolean?
+  decidedBy String?
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+
 model OrderItem {
   id        String  @id @default(cuid())
   orderId   String
