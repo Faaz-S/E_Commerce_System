@@ -10,7 +10,8 @@ type Purchase = {
   userId: string; requestId: string; buyerName: string; buyerEmail: string;
   shipping: Address; billing: Address; payment: { brand: string; last4: string };
 };
-type OrderAction = { authorize: () => void; allowAdminReview: boolean } | { reviewedSnapshot: string };
+type Authorize = (tx: Prisma.TransactionClient) => Promise<void>;
+type OrderAction = { authorize: Authorize; allowAdminReview: boolean } | { reviewedSnapshot: string };
 export const paymentReviewWindowMs = 30 * 60 * 1000;
 
 const include = { items: { orderBy: { name: "asc" as const } } };
@@ -35,7 +36,7 @@ async function finalizeOrder(tx: Prisma.TransactionClient, ownerKey: string, pur
   if ("reviewedSnapshot" in action) {
     if (snapshot() !== action.reviewedSnapshot) throw new StoreError(409, "The customer’s bag changed. Ask them to submit a new checkout.");
   } else {
-    try { action.authorize(); }
+    try { await action.authorize(tx); }
     catch (error) {
       if (!(error instanceof StoreError) || error.status !== 402) throw error;
       if (action.allowAdminReview) {
@@ -70,7 +71,7 @@ async function finalizeOrder(tx: Prisma.TransactionClient, ownerKey: string, pur
   return order;
 }
 
-export async function placeOrder(ownerKey: string, purchase: Purchase, expectedTotal: number, authorize: () => void, allowAdminReview: boolean) {
+export async function placeOrder(ownerKey: string, purchase: Purchase, expectedTotal: number, authorize: Authorize, allowAdminReview: boolean) {
   const result = await db.$transaction(async (tx) => {
     await lockCart(tx, ownerKey);
     return finalizeOrder(tx, ownerKey, purchase, expectedTotal, { authorize, allowAdminReview });

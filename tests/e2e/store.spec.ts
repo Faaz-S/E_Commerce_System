@@ -409,3 +409,58 @@ test("admin payment recovery requires consent, rejects a changed bag and creates
   }
 });
 
+
+test("payment service declines every third request, and checkout recovers on retry", async ({ baseURL }) => {
+  const [admin, buyer, guest] = await Promise.all([request.newContext({ baseURL }), request.newContext({ baseURL }), request.newContext({ baseURL })]);
+  await adminLogin(admin);
+  const product = await productFixture(admin, 3);
+  try {
+    const charge = { amount: 4999, card: "visa" };
+    expect((await guest.post("/api/payments/authorize", { data: charge })).status()).toBe(401);
+    await newCustomer(buyer);
+    expect((await buyer.post("/api/payments/authorize", { data: { ...charge, card: "4111111111111111" } })).status()).toBe(400);
+
+    // Six consecutive requests: request numbers divisible by 3 are declined with 402.
+    const ids: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const response = await buyer.post("/api/payments/authorize", { data: charge });
+      const body = await response.json();
+      ids.push(body.authorizationId);
+      expect(body.decidedBy).toBe("every-third");
+      expect(body.approved).toBe(body.authorizationId % 3 !== 0);
+      expect(response.status()).toBe(body.approved ? 201 : 402);
+      if (!body.approved) expect(body.error).toBe("Credit Card Authorization Failed.");
+    }
+    expect(ids.map((id) => id - ids[0])).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(ids.filter((id) => id % 3 === 0)).toHaveLength(2);
+
+    // Forced test results ignore the counter.
+    expect((await buyer.post("/api/payments/authorize", { data: { ...charge, testOutcome: "approve" } })).status()).toBe(201);
+    const forced = await buyer.post("/api/payments/authorize", { data: { ...charge, testOutcome: "decline" } });
+    expect(forced.status()).toBe(402);
+    expect((await forced.json()).decidedBy).toBe("forced-decline");
+
+    // Move the counter so the next request is a 3rd one, then check out with no forced result.
+    let last = (await (await buyer.post("/api/payments/authorize", { data: charge })).json()).authorizationId as number;
+    while (last % 3 !== 2) last = (await (await buyer.post("/api/payments/authorize", { data: charge })).json()).authorizationId;
+    expect((await buyer.post("/api/cart", { data: { productId: product.id, quantity: 1 } })).status()).toBe(201);
+    const payload = { requestId: randomUUID(), expectedTotal: product.price, shipping: address, billing: address, payment: "visa" };
+    const declined = await buyer.post("/api/checkout", { data: payload });
+    expect(declined.status()).toBe(402);
+    expect((await declined.json()).error).toBe("Credit Card Authorization Failed.");
+    expect((await (await buyer.get("/api/cart")).json()).count).toBe(1);
+    expect((await (await buyer.get("/api/products/" + product.slug)).json()).product.stock).toBe(3);
+    expect((await (await buyer.get("/api/account/orders")).json()).orders).toHaveLength(0);
+
+    // Retrying is the next request number, so it is approved.
+    const approved = await buyer.post("/api/checkout", { data: payload });
+    expect(approved.status()).toBe(201);
+    const { id } = await approved.json();
+    expect((await (await buyer.get("/api/account/orders/" + id)).json()).order.total).toBe(product.price);
+    expect((await (await buyer.get("/api/cart")).json()).count).toBe(0);
+    expect((await (await buyer.get("/api/products/" + product.slug)).json()).product.stock).toBe(2);
+  } finally {
+    await admin.delete("/api/admin/products/" + product.id);
+    await Promise.all([admin.dispose(), buyer.dispose(), guest.dispose()]);
+  }
+});

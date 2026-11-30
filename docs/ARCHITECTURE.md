@@ -29,10 +29,11 @@ flowchart LR
 - **Wishlist and Review** each have a customer/product composite key. Customers can update their own rating and review.
 - **ProductImage** holds one optimized WebP per uploaded product. Product queries keep image content separate and return a stable delivery URL.
 - **DeclinedPayment** records a requested demo payment review, its bag fingerprint, and the resulting order ID if approved or retried.
+- **PaymentAuthorization** logs every request to the mock payment service: amount, demo card, result and which rule decided it. Its auto-increment ID is the request number used by the decline-every-3rd rule.
 
 ## Checkout and stock
 
-The commerce service maps the selected demo card to a brand and last four. The DAO starts a transaction and takes a transaction-scoped lock for the cart. It returns the original order for a repeated request ID. It reads the current cart and stock, then invokes the deterministic payment simulator. A decline returns HTTP 402 and leaves the cart and database unchanged.
+The commerce service maps the selected demo card to a brand and last four. The DAO starts a transaction and takes a transaction-scoped lock for the cart. It returns the original order for a repeated request ID. It reads the current cart and stock, then calls the mock payment service (`src/server/services/payment.ts`) inside the same transaction. The service declines every third payment request unless the tester forces a result. A decline returns HTTP 402 and leaves the cart, stock and order history unchanged; only the payment request record is kept. The same service is exposed as a REST endpoint, `POST /api/payments/authorize`.
 
 For approval, a conditional SQL update for each product requires an active listing, unchanged price during the transaction and sufficient stock. The repository acquires row locks in product ID order. It then writes the order and stock movements and clears the cart in the same transaction. An error rolls those operations back together. Inventory edits also take a product row lock to keep adjustment records consistent.
 
@@ -47,6 +48,7 @@ A customer can request review of a declined demo payment. The decline commits a 
 | Identity | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout` |
 | Account | `GET, PATCH /api/account`, `GET /api/account/orders`, `GET /api/account/orders/:id` |
 | Checkout | `POST /api/checkout` |
+| Payment service | `POST /api/payments/authorize` |
 | Wishlist and reviews | `GET /api/account/wishlist`, `PUT, DELETE /api/account/wishlist/:id`, `PUT /api/products/:slug/review` |
 | Admin inventory | `GET, POST /api/admin/products`, `PATCH, DELETE /api/admin/products/:id` |
 | Admin customers | `GET /api/admin/customers`, `GET, PATCH /api/admin/customers/:id` |
@@ -54,5 +56,5 @@ A customer can request review of a declined demo payment. The decline commits a 
 | Admin payment reviews | `GET /api/admin/payments`, `POST /api/admin/payments/:id/approve` |
 | Uploaded images | `GET /api/product-images/:slug`; multipart create or replace through the admin product endpoints |
 
-Passwords use salted scrypt hashes. Sessions use random tokens in HTTP-only, SameSite cookies and secure cookies on HTTPS. The API validates mutation origins when present and checks authorization and ownership on protected reads and writes. The checkout API accepts a preset demo card key and a test outcome. Sales date filters and chart buckets use UTC. Customer-facing order dates display in Toronto time.
+Passwords use salted scrypt hashes. Sessions use random tokens in HTTP-only, SameSite cookies and secure cookies on HTTPS. The API validates mutation origins when present and checks authorization and ownership on protected reads and writes. The checkout API accepts a preset demo card key and an optional forced test outcome. Sales date filters and chart buckets use UTC. Customer-facing order dates display in Toronto time.
 

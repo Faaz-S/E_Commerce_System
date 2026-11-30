@@ -1,6 +1,6 @@
 # API contract: cart, checkout and payment
 
-This document lists every endpoint for the shopping cart, checkout and payment flow, with its inputs, outputs and errors. It describes the code as it stands in `src/server/controllers/cart.ts`, `src/server/controllers/payments.ts` and `src/server/controllers/account.ts`, with request rules taken from `src/lib/validation.ts`.
+This document lists every endpoint for the shopping cart, checkout and payment flow, with its inputs, outputs and errors. It describes the code in `src/server/controllers/cart.ts`, `src/server/controllers/payments.ts` and `src/server/controllers/account.ts`, with request rules taken from `src/lib/validation.ts`. The payment rule itself lives in `src/server/services/payment.ts`.
 
 ## Conventions
 
@@ -162,7 +162,7 @@ Removing a product that isn't in the cart is not an error. The current cart is r
 | `shipping` | `Address` | The saved address, or a one-time address for this order only. Sending a one-time address does **not** change the saved profile. |
 | `billing` | `Address` | Same as above |
 | `payment` | `"visa"` or `"mastercard"` | A preset demo card. `visa` is stored as Visa •••• 4242 and `mastercard` as Mastercard •••• 5556. No real card numbers are accepted or stored. |
-| `outcome` | `"approve"` or `"decline"` | The simulated payment result the tester picked |
+| `outcome` | `"auto"`, `"approve"` or `"decline"` | Optional, default `"auto"`. `auto` lets the payment service's rule decide (every 3rd payment request is declined). `approve` and `decline` force a result for testing. |
 | `allowAdminReview` | boolean | Optional, default `false`. When the payment is declined, `true` lets an admin approve the order within 30 minutes. |
 
 Example:
@@ -173,8 +173,7 @@ Example:
   "expectedTotal": 239800,
   "shipping": { "name": "Demo Customer", "line1": "4700 Keele St", "line2": "", "city": "Toronto", "region": "ON", "postal": "M3J 1P3", "country": "Canada" },
   "billing":  { "name": "Demo Customer", "line1": "4700 Keele St", "line2": "", "city": "Toronto", "region": "ON", "postal": "M3J 1P3", "country": "Canada" },
-  "payment": "visa",
-  "outcome": "approve"
+  "payment": "visa"
 }
 ```
 
@@ -183,7 +182,7 @@ Example:
 1. The cart is locked so two checkouts for the same cart can't run at once.
 2. If an order with this `requestId` already exists, that order is returned.
 3. Every line is checked again: the product must still be on sale and have enough stock. The cart total must equal `expectedTotal`.
-4. The payment is simulated. A decline stops here, and nothing else changes.
+4. The payment service is called (see [Payment service](#payment-service)) and its request is recorded in the same transaction. A decline stops here, and nothing else changes apart from that record.
 5. Stock is reduced for each product with a conditional update (`stock >= quantity` and the price unchanged). This is what stops two buyers from both getting the last unit.
 6. The order and its items are saved, stock movements are recorded and the cart is emptied.
 7. After the commit, a confirmation email is sent if email is configured.
@@ -202,7 +201,40 @@ Example:
 | `409` | `The store is busy. Please try again.` | Database lock timeout |
 | `415` | `Send data as JSON.` | Wrong content type |
 
-To retry after a `402`, the client can resend with the same `requestId`. The UI keeps it for the whole page visit.
+To retry after a `402`, the client can resend with the same `requestId`. The UI keeps it for the whole page visit. With `outcome: "auto"`, the retry is a new payment request, so a decline from the every-3rd rule is followed by an approval when the user tries again.
+
+---
+
+## Payment service
+
+The mock payment service stands in for a real card processor. Checkout calls it directly in code, and this endpoint exposes the same service over REST so it can be tested on its own with curl or Postman.
+
+**The rule:** each payment request gets the next request number from the database (the `PaymentAuthorization` table's auto-increment ID). Requests 3, 6, 9 and so on are declined, and all the others are approved. A `testOutcome` overrides the rule, the way test card numbers do on a real processor. The counter is shared, so calls to this endpoint and checkouts both move it.
+
+### `POST /api/payments/authorize`: authorize a payment
+
+| | |
+| --- | --- |
+| Auth | Any signed-in account. This stops anonymous traffic from moving the counter. |
+
+**Body**
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `amount` | integer | Amount in cents, at least 1 |
+| `card` | `"visa"` or `"mastercard"` | A preset demo card. Real card numbers are rejected with `400`. |
+| `testOutcome` | `"approve"` or `"decline"` | Optional. Forces the result and skips the every-3rd rule. |
+
+**Response**
+
+| Status | Body | When |
+| --- | --- | --- |
+| `201` | `{ "authorizationId": 7, "approved": true, "decidedBy": "every-third", "message": "Approved" }` | Approved |
+| `402` | `{ "error": "Credit Card Authorization Failed.", "authorizationId": 9, "approved": false, "decidedBy": "every-third", "message": "Credit Card Authorization Failed." }` | Declined |
+| `400` | `{ "error": "…" }` | Invalid body |
+| `401` | `Please sign in to continue.` | Not signed in |
+
+`decidedBy` is `"every-third"` when the rule decided, or `"forced-approve"` / `"forced-decline"` when `testOutcome` was sent.
 
 ---
 
@@ -271,9 +303,3 @@ These are owned by the identity module. They're listed because checkout requires
 | `POST /api/auth/register` | `{ "name", "email", "phone", "password" (8+ characters), "shipping": Address \| null, "billing": Address \| null, "payment": "visa" \| "mastercard" \| null }` | `201 { "ok": true }`, sets `signal_session` | Merges the guest cart into the new account |
 | `POST /api/auth/logout` | None | `200 { "ok": true }` | The account cart stays saved for the next login |
 | `GET /api/account` | None | `200 { "user": User \| null }` | Loads the saved `shipping`, `billing` and `payment` to prefill checkout |
-
----
-
-## Planned change
-
-- **Payment as its own REST service** (bonus): move `simulatePayment` behind its own endpoint, e.g. `POST /api/payments/authorize`, with a rule-based simulator such as "deny every 3rd request". This section will be updated with that endpoint's contract when it's built.
