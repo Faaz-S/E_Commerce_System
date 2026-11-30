@@ -52,6 +52,8 @@ npm test
 npm run build
 ```
 
+For curl and Postman tests of the cart, checkout and payment endpoints, start the store and see [tests/api](tests/api/README.md).
+
 For the browser and HTTP integration suite, point `.env` at a **disposable PostgreSQL database**, migrate and seed it, install Chromium with `npx playwright install chromium`, then run `npm run test:e2e`. The tests create demo accounts, purchases and inventory changes. Set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome or `E2E_BASE_URL` to exercise an already running server.
 
 ## Publish to GitHub and Vercel
