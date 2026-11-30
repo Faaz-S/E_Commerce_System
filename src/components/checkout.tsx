@@ -77,7 +77,7 @@ function CheckoutForm({ user }: { user: User }) {
   const [same, setSame] = useState(!user.billing || Boolean(user.shipping && JSON.stringify(user.shipping) === JSON.stringify(user.billing)));
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [outcome, setOutcome] = useState("approve");
+  const [outcome, setOutcome] = useState("auto");
   const requestId = useRef<string | undefined>(undefined);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -107,9 +107,9 @@ function CheckoutForm({ user }: { user: User }) {
       {!same && <AddressFields label="Billing address" prefix="billing" address={user.billing} />}
       <p className="muted">Address changes here apply to this order. Manage your saved addresses in <Link className="text-link" href="/account">My account</Link>.</p>
       <fieldset className="address-fields"><legend>Simulated payment</legend>
-        <p>Use a preset demo card and choose a result to test checkout.</p>
-        <div className="field-grid"><CardSelect value={user.payment} required /><label>Test result<select value={outcome} onChange={(event) => setOutcome(event.target.value)}><option value="approve">Approve payment</option><option value="decline">Decline payment</option></select></label></div>
-        {outcome === "decline" && <label className="check payment-review-consent"><input type="checkbox" name="allow-admin-review" /> Let an administrator approve and complete this simulated order within 30 minutes.</label>}
+        <p>Use a preset demo card. The payment service declines every third payment request. You can also force a result for testing.</p>
+        <div className="field-grid"><CardSelect value={user.payment} required /><label>Test result<select value={outcome} onChange={(event) => setOutcome(event.target.value)}><option value="auto">Payment service decides</option><option value="approve">Approve payment</option><option value="decline">Decline payment</option></select></label></div>
+        {outcome !== "approve" && <label className="check payment-review-consent"><input type="checkbox" name="allow-admin-review" /> If the payment is declined, let an administrator approve and complete this simulated order within 30 minutes.</label>}
       </fieldset>
     </div>
     <Summary cart={cart}>

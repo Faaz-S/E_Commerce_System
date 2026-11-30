@@ -29,7 +29,7 @@ The seed creates 12 products, four historical orders, a saved customer address a
 
 1. Open **Shop all**, switch to **Audio**, search for wireless gear, and sort by price. Open a product image and check its stock.
 2. Add an item as a guest. Increase or decrease its quantity in the bag, then go back to the catalogue and confirm your selection is still there.
-3. Open checkout and sign in as the demo customer or create an account from checkout. Choose **Decline payment** and check that the bag remains populated. Switch to **Approve payment** and check the confirmation, empty bag, reduced stock, and account purchase history.
+3. Open checkout and sign in as the demo customer or create an account from checkout. With **Payment service decides** selected, every third payment request is declined with **Credit Card Authorization Failed.** To force a result, choose **Decline payment** and check that the bag remains populated. Switch to **Approve payment** and check the confirmation, empty bag, reduced stock, and account purchase history.
 4. Sign out, then sign in as the admin. Filter sales by product or customer, open an order and export a CSV. Use **Inventory** to edit stock and an image URL. Use **Customers** to view an account and its orders.
 
 ## Bonus demo
@@ -51,6 +51,8 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+For curl and Postman tests of the cart, checkout and payment endpoints, start the store and see [tests/api](tests/api/README.md).
 
 For the browser and HTTP integration suite, point `.env` at a **disposable PostgreSQL database**, migrate and seed it, install Chromium with `npx playwright install chromium`, then run `npm run test:e2e`. The tests create demo accounts, purchases and inventory changes. Set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome or `E2E_BASE_URL` to exercise an already running server.
 

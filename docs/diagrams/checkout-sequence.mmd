@@ -1,0 +1,37 @@
+sequenceDiagram
+  actor Buyer
+  participant UI as CheckoutForm (view)
+  participant C as CartController.confirmOrder
+  participant S as CommerceService.checkout
+  participant R as OrderRepository (transaction)
+  participant P as PaymentService
+  participant DB as PostgreSQL
+  Buyer->>UI: Confirm order
+  UI->>C: POST /api/checkout {requestId, expectedTotal, addresses, card, outcome}
+  C->>C: requireUser(CUSTOMER), validate body (Zod)
+  C->>S: checkout(buyer, input)
+  S->>R: placeOrder(cart, purchase, expectedTotal, charge)
+  R->>DB: BEGIN, lock cart (advisory lock)
+  R->>DB: order with this requestId already exists?
+  alt Retried request that already succeeded
+    R-->>C: existing order
+  else New request
+    R->>DB: read cart lines and products
+    R->>R: every line in stock? total == expectedTotal?
+    R->>P: charge(tx)
+    P->>DB: insert PaymentAuthorization, get request number
+    P->>P: decide(requestNumber): declined if divisible by 3
+    alt Declined
+      P-->>R: StoreError 402
+      R->>DB: COMMIT (only the payment record is kept)
+      R-->>C: 402 Credit Card Authorization Failed.
+      C-->>UI: show message, cart unchanged, user can retry
+    else Approved
+      R->>DB: UPDATE stock WHERE stock >= qty AND price unchanged
+      R->>DB: insert Order, OrderItems, StockMovements
+      R->>DB: delete cart lines, COMMIT
+      R-->>C: order
+      C-->>UI: 201 {id}
+      UI->>Buyer: order summary page
+    end
+  end

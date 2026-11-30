@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cartAddSchema, catalogSchema, checkoutSchema, productSchema, salesSchema } from "../src/lib/validation";
+import { cartAddSchema, catalogSchema, checkoutSchema, paymentAuthorizeSchema, productSchema, salesSchema } from "../src/lib/validation";
 import { emptyAddress, localDestination } from "../src/lib/store";
 import { hashPassword, verifyPassword } from "../src/server/password";
 import { csvCell, salesRange } from "../src/server/services/admin";
-import { simulatePayment } from "../src/server/services/commerce";
+import { decide } from "../src/server/services/payment";
 import { sendConfirmation } from "../src/server/services/confirmation-email";
 import { answerQuestion } from "../src/lib/help";
 
@@ -33,8 +33,21 @@ test("checkout requires a complete address and preset simulated card", () => {
   assert.equal(checkoutSchema.safeParse(payload).success, true);
   assert.equal(checkoutSchema.safeParse({ ...payload, payment: "4111111111111111" }).success, false);
   assert.equal(checkoutSchema.safeParse({ ...payload, billing: { ...address, city: "" } }).success, false);
-  assert.doesNotThrow(() => simulatePayment("approve"));
-  assert.throws(() => simulatePayment("decline"), { message: "Credit Card Authorization Failed." });
+  assert.equal(checkoutSchema.parse(payload).outcome, "approve");
+  assert.equal(checkoutSchema.parse({ ...payload, outcome: undefined }).outcome, "auto");
+  assert.equal(checkoutSchema.safeParse({ ...payload, outcome: "maybe" }).success, false);
+});
+
+test("the payment service declines every third request unless a test result is forced", () => {
+  const results = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => decide(n).approved);
+  assert.deepEqual(results, [true, true, false, true, true, false, true, true, false]);
+  assert.equal(decide(4).decidedBy, "every-third");
+  assert.deepEqual(decide(3, "approve"), { approved: true, decidedBy: "forced-approve" });
+  assert.deepEqual(decide(1, "decline"), { approved: false, decidedBy: "forced-decline" });
+  assert.equal(paymentAuthorizeSchema.safeParse({ amount: 4999, card: "visa" }).success, true);
+  assert.equal(paymentAuthorizeSchema.safeParse({ amount: 4999, card: "4111111111111111" }).success, false);
+  assert.equal(paymentAuthorizeSchema.safeParse({ amount: 0, card: "visa" }).success, false);
+  assert.equal(paymentAuthorizeSchema.safeParse({ amount: 49.99, card: "visa" }).success, false);
 });
 
 test("return destinations remain same-origin", () => {
