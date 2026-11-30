@@ -35,6 +35,7 @@ export const checkoutSchema = z.object({
   billing: addressSchema,
   payment: paymentSchema,
   outcome: z.enum(["approve", "decline"]),
+  allowAdminReview: z.boolean().default(false),
 });
 const productImage = z.string().trim().max(500).refine((value) => {
   if (/^\/images\/[a-zA-Z0-9_-]+\.(jpg|jpeg|webp|png|avif)$/i.test(value)) return true;

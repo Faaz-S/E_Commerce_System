@@ -5,7 +5,8 @@ Source reviewed against all eight pages of [Description.pdf](Description.pdf), i
 ## Local verification
 
 - A clean `npm ci`, production build, TypeScript check and ESLint passed on Node.js 22. The npm audit reported zero vulnerabilities.
-- All five unit tests and six Playwright scenarios passed. The browser suite ran in Chrome against the production build and a disposable PostgreSQL 17 database.
+- All seven unit tests and nine Playwright scenarios passed. The browser suite ran in Chrome against the production build and a disposable PostgreSQL 17 database.
+- Bonus verification covered chatbot responses, print layout, product upload and replacement, and payment approval with consent, unchanged bag checks, and idempotency. The confirmation email request was tested with a mock provider.
 - The initial migration applied on a clean database. Two seed runs completed successfully. Desktop and mobile checks loaded the storefront photos and exercised catalogue navigation at mobile width.
 
 ## Required application features
@@ -38,14 +39,19 @@ Source reviewed against all eight pages of [Description.pdf](Description.pdf), i
 | Low-stock warnings | Implemented. Inventory of five or fewer displays a warning. Customer scenario checks the exact message before purchase. |
 | Featured and related products | Implemented. Homepage uses current in-stock best sellers and curated products. Details show products from the same category. |
 | Admin sales charts | Implemented. Daily revenue chart and order, revenue and unit summaries use filtered sales. Admin browser scenario opens the chart. |
-| Product image management | Implemented for bundled image paths and HTTPS URLs. Admin browser scenario creates a product with an image and edits the image URL. Direct file upload is an optional PDF example. |
-| CSV sales export | Implemented. HTTP tests check the downloadable report. Unit tests verify escaping. |
+| Product image management | Bundled paths, HTTPS URLs, and direct JPEG, PNG or WebP upload and replacement from the inventory form. PostgreSQL stores the processed image. |
+| Sales report export | Downloadable CSV and print layout with browser Save as PDF. |
+| Store-help chatbot | Rule-based answers and links for the catalogue, cart, checkout, order history, and customer accounts. |
+| Order confirmation email | Optional Resend integration sends a plain-text receipt after an approved order. Configure a provider key and verified sender to deliver messages. |
+| Review and approve declined payments | Customers opt in. Admin approval checks review age, the original bag, current pricing, and stock before atomically creating one order. |
 | Recent stock movement history | Implemented. Seed, admin updates and approved purchases record deltas. Admin browser scenario opens the history. |
 
 ## Deployment and submission
 
 - [x] Source, environment template, migration, seed data, and local and Vercel setup instructions.
-- [ ] Public deployment and cloud database smoke test require Neon and Vercel project configuration.
+- [x] Neon migration and seed verified. The local production build showed 12 products and four sample orders. Chrome verified both sign-ins and the customer restriction on admin sales.
+- [x] Applied the bonus migration to Neon and confirmed the schema is current. The local smoke test verified the catalogue, uploaded-image lookup, customer order history, and admin payment reviews against Neon.
+- [ ] Redeploy the bonus features on Vercel and run the smoke test against the public URL.
 - [x] Design report draft includes design decisions, module and database diagrams, implementation challenges and bonus features.
 - [ ] Add actual team contributions, use the instructor's final report template if available, and supply the production Vercel URL to the TA.
 - [ ] Present the running application and submit source access and the report according to the course instructions.

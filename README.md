@@ -32,6 +32,17 @@ The seed creates 12 products, four historical orders, a saved customer address a
 3. Open checkout and sign in as the demo customer or create an account from checkout. Choose **Decline payment** and check that the bag remains populated. Switch to **Approve payment** and check the confirmation, empty bag, reduced stock, and account purchase history.
 4. Sign out, then sign in as the admin. Filter sales by product or customer, open an order and export a CSV. Use **Inventory** to edit stock and an image URL. Use **Customers** to view an account and its orders.
 
+## Bonus demo
+
+- Open **Store help** in the footer. Ask about stock, checkout or an order and follow the suggested link.
+- In **Admin → Inventory**, choose a JPEG, PNG, or WebP file up to 1 MB when creating or editing a product. The image is stored in PostgreSQL. The form also accepts an image URL.
+- At checkout, select **Decline payment** and opt in to admin review. Sign in as an admin and open **Payment reviews**. Approve a pending review within 30 minutes while the buyer's original bag and stock are still available. The buyer can see the resulting order in purchase history.
+- Filter the sales dashboard and select **Print or save PDF**. Choose **Save as PDF** in the print dialog. CSV export is available from the same dashboard.
+
+### Optional confirmation emails
+
+Set `RESEND_API_KEY` and `ORDER_EMAIL_FROM` to enable confirmation emails. Use the full sender address from a verified Resend domain, such as `Signal Supply <orders@your-domain.example>`. Set both values in local `.env` for local testing or in Vercel's Production environment for the published store. Use a real test inbox for the customer account when checking delivery. The order confirmation page is always available. [Resend send email](https://resend.com/docs/api-reference/emails/send-email)
+
 ## Checks
 
 ```sh
@@ -69,7 +80,7 @@ Copy `.env.example` to `.env` if you need a local env file. Fill it in as follow
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Email and private password for the demo administrator | Local `.env` before the first seed |
 | `SEED_CUSTOMER_EMAIL`, `SEED_CUSTOMER_PASSWORD` | A different email and private password for the demo customer | Local `.env` before the first seed |
 
-Use at least 12 characters for each seed password. The connection URLs contain the database credentials. The app's only runtime credential is `DATABASE_URL`. Checkout uses the built-in simulator, and GitHub access is authorized through Vercel's import screen.
+Use at least 12 characters for each seed password. The connection URLs contain the database credentials. `DATABASE_URL` is the only required runtime credential. Confirmation email delivery uses the optional Resend settings above. Checkout uses the built-in simulator, and GitHub access is authorized through Vercel's import screen.
 
 Use Node.js 22 and run these commands from the repository root, with `.env` pointing to the new database.
 
@@ -85,7 +96,7 @@ npm run db:seed
 2. Under **Environment Variables**, add `DATABASE_URL` with the full pooled Neon URL and select **Production**. Paste the value without surrounding quotes. If you add or change this variable after deployment, redeploy for it to take effect. Use a separate Neon branch if you later configure Preview deployments. [Vercel environment variables](https://vercel.com/docs/environment-variables)
 3. Click **Deploy**. Open the production URL in a private browser window. Check that the catalogue loads, decline and then approve a demo purchase, and sign in to `/admin` to confirm the sale and reduced stock. Share the production URL for your submission.
 
-Run `npm run db:migrate` locally against the target database before deploying any future schema changes.
+For an existing deployment, point your local `.env` at the same Neon database and run `npm run db:migrate` before pushing schema changes. The bonus migration adds image uploads, payment reviews and confirmation email status to the existing database.
 
 See the [feature checklist](docs/FEATURE_CHECKLIST.md), [architecture](docs/ARCHITECTURE.md), [design report draft](docs/PROJECT_DESIGN_REPORT.md), and [photo credits](docs/PHOTO_CREDITS.md).
 

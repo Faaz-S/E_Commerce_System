@@ -130,7 +130,7 @@ The [setup instructions](../README.md) cover GitHub publication, Neon database s
 
 ## 10. Bonus features and team record
 
-Implemented additions include a saved cart, wishlist, five-star reviews, low-stock labels, sales-based featured products, related recommendations, inventory history, a sales chart, CSV export and editable product image URLs. The featured section ranks best sellers and fills available slots with curated products.
+Implemented additions include a saved cart, wishlist, five-star reviews, low-stock labels, sales-based featured products, related recommendations, inventory history, sales charts, and CSV and PDF report output. A store-help chatbot answers common questions. Administrators can upload product images and review a declined demo payment at the customer's request. Approved orders can send a confirmation email through Resend. The featured section ranks best sellers and fills available slots with curated products.
 
 Include the final division of work for customer views, API and data access, testing, deployment and the report. Include the public Vercel address used during your demonstration. Add the course-required disclosure using your team's actual workflow.
 

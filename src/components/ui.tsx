@@ -28,7 +28,7 @@ export function Breadcrumb({ items }: { items: { label: string; href?: string }[
 }
 
 export function ProductImage({ product, priority = false }: { product: Pick<Product, "image" | "name">; priority?: boolean }) {
-  return <Image src={product.image} alt={product.name} fill preload={priority} sizes={priority ? "(max-width: 760px) 100vw, 55vw" : "(max-width: 600px) 50vw, (max-width: 1050px) 33vw, 25vw"} unoptimized={product.image.startsWith("https://")} />;
+  return <Image src={product.image} alt={product.name} fill preload={priority} sizes={priority ? "(max-width: 760px) 100vw, 55vw" : "(max-width: 600px) 50vw, (max-width: 1050px) 33vw, 25vw"} unoptimized={product.image.startsWith("https://") || product.image.startsWith("/api/product-images/")} />;
 }
 
 export function Stock({ value }: { value: number }) {

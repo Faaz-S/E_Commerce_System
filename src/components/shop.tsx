@@ -12,7 +12,8 @@ export class ApiError extends Error {
 export async function api<T>(path: string, method = "GET", payload?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method, signal, cache: "no-store",
-    ...(payload === undefined ? {} : { body: JSON.stringify(payload), headers: { "Content-Type": "application/json" } }),
+    ...(payload instanceof FormData ? { body: payload } : payload === undefined ? {}
+      : { body: JSON.stringify(payload), headers: { "Content-Type": "application/json" } }),
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new ApiError(data?.error ?? "The store could not complete this request.", response.status);

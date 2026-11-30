@@ -82,23 +82,41 @@ export async function inventory() {
   return { products, movements };
 }
 
-export function createProduct(data: z.infer<typeof productSchema>, slug: string) {
+const uploadedImagePath = (slug: string) => "/api/product-images/" + slug;
+
+export const getProductImage = (slug: string) => db.productImage.findFirst({
+  where: { product: { slug } }, select: { data: true },
+});
+
+export function createProduct(data: Omit<z.infer<typeof productSchema>, "image">, slug: string, image: string | Uint8Array<ArrayBuffer>) {
   return db.product.create({ data: {
-    ...data, slug, movements: { create: { delta: data.stock, reason: "Product added" } },
+    ...data, slug, image: typeof image === "string" ? image : uploadedImagePath(slug),
+    photo: typeof image === "string" ? undefined : { create: { data: image } },
+    movements: { create: { delta: data.stock, reason: "Product added" } },
   } });
 }
 
-export function updateProduct(id: string, data: Partial<z.infer<typeof productSchema>> & { active?: boolean }, expectedStock?: number) {
+export function updateProduct(id: string, data: Partial<z.infer<typeof productSchema>> & { active?: boolean }, expectedStock?: number, photo?: Uint8Array<ArrayBuffer>) {
   return db.$transaction(async (tx) => {
     // Synchronize stock history with checkout's conditional product update.
-    const [before] = await tx.$queryRaw<{ stock: number }[]>`
-      SELECT "stock" FROM "Product" WHERE "id" = ${id} AND "active" FOR UPDATE
+    const [before] = await tx.$queryRaw<{ stock: number; slug: string; image: string }[]>`
+      SELECT "stock", "slug", "image" FROM "Product" WHERE "id" = ${id} AND "active" FOR UPDATE
     `;
     if (!before) throw new StoreError(404, "This product is no longer available.");
     if (expectedStock !== undefined && before.stock !== expectedStock) {
       throw new StoreError(409, "Stock changed while you were editing. Refresh inventory and try again.");
     }
-    const updated = await tx.product.update({ where: { id }, data });
+    const updated = await tx.product.update({
+      where: { id },
+      data: photo ? {
+        ...data,
+        image: uploadedImagePath(before.slug),
+        photo: { upsert: { create: { data: photo }, update: { data: photo } } },
+      } : data,
+    });
+    if (!photo && data.image && before.image === uploadedImagePath(before.slug)) {
+      await tx.productImage.deleteMany({ where: { productId: id } });
+    }
     if (!updated.active || updated.stock !== before.stock) {
       await tx.stockMovement.create({ data: {
         productId: id, delta: updated.stock - before.stock,
