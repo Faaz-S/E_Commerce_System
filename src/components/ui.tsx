@@ -4,9 +4,24 @@ import { ChevronRight, Star } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Product } from "@/lib/contracts";
 import { money } from "@/lib/store";
+import type { FieldErrors } from "./form-feedback";
 
-export function Alert({ children }: { children?: ReactNode }) {
-  return children ? <div className="alert" role="alert">{children}</div> : null;
+export function Alert({ children, id, focusRef }: { children?: ReactNode; id?: string; focusRef?: React.Ref<HTMLDivElement> }) {
+  return children ? <div className="alert" role="alert" id={id} ref={focusRef} tabIndex={focusRef ? -1 : undefined}>{children}</div> : null;
+}
+
+export function fieldErrorId(name: string) {
+  return `field-${name}-error`;
+}
+
+export function FieldError({ name, errors }: { name: string; errors: FieldErrors }) {
+  return errors[name] ? <span id={fieldErrorId(name)} className="field-error">{errors[name]}</span> : null;
+}
+
+export function FormField({ name, label, errors, className, children }: {
+  name: string; label: string; errors: FieldErrors; className?: string; children: ReactNode;
+}) {
+  return <div className={className}><label>{label}{children}</label><FieldError name={name} errors={errors} /></div>;
 }
 
 export function Loading() {
