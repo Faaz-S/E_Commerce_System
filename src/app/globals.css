@@ -204,6 +204,27 @@ thead th { color: #48566e; background: #f1f4f9; white-space: nowrap; }
 .table-note { display: block; color: var(--muted); }
 .table-actions { flex-wrap: nowrap; }
 .table-actions .button { padding: 7px 10px; min-height: 39px; }
+.payment-reviews { margin-top: 16px; }
+.payment-review-consent { margin-top: 12px; align-items: flex-start; }
+.payment-review-consent input { flex-shrink: 0; margin-top: 2px; }
+.help-panel, .help-transcript, .help-turn { display: grid; gap: 12px; }
+.help-transcript { overflow-wrap: anywhere; }
+.help-reply, .help-question { justify-self: start; max-width: min(92%, 500px); padding: 10px 13px; border-radius: 10px; background: #edf1fa; }
+.help-question { justify-self: end; color: white; background: var(--blue); }
+.help-reply a { display: inline-block; margin-top: 5px; }
+.help-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.print-only { display: none; }
+
+@media print {
+  body:has(.sales-report) { color: black; background: white; }
+  body:has(.sales-report) :is(.site-header, .site-footer, .admin-nav, .skip-link, .toast),
+  .sales-report :is(.crumbs, .sales-filters, .no-print) { display: none; }
+  .sales-report { width: 100%; padding: 0; }
+  .sales-report .print-only { display: block; }
+  .sales-report .table-wrap { overflow: visible; }
+  .sales-report tr, .sales-report .panel:not(:has(table)) { break-inside: avoid; }
+  .sales-report .chart-track span { print-color-adjust: exact; }
+}
 
 @media (max-width: 950px) {
   .wrap { width: calc(100% - 40px); }

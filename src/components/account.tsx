@@ -105,6 +105,7 @@ export function OrderView({ id, admin = false, confirmed = false }: { id: string
       <aside className="panel form-stack"><div><h3>Customer</h3><p>{detail.buyerName}<br />{detail.buyerEmail}</p></div>
         <AddressBlock title="Shipping" address={detail.shipping} /><AddressBlock title="Billing" address={detail.billing} />
         <div><h3>Simulated payment</h3><p>{detail.payment.brand} ending {detail.payment.last4}</p></div>
+        {detail.confirmationSentAt && <p className="muted">We sent the order confirmation to {detail.buyerEmail}.</p>}
       </aside>
     </div>}
   </div>;

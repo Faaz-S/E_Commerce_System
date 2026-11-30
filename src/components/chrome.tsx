@@ -49,7 +49,7 @@ export function Footer() {
     <div className="wrap footer-inner">
       <div><Brand /><p>Electronics for work, play, and everything in between.</p></div>
       <nav aria-label="Shop categories">{categories.map((category) => <Link key={category} href={`/catalog?category=${encodeURIComponent(category)}`}>{category}</Link>)}</nav>
-      <div className="footer-course">EECS 4413 project<br />Prices in CAD · Simulated checkout</div>
+      <div className="footer-course"><Link href="/help" className="text-link">Store help</Link><br />EECS 4413 project<br />Prices in CAD · Simulated checkout</div>
     </div>
   </footer>;
 }

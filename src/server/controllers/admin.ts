@@ -6,6 +6,7 @@ import * as accounts from "../repositories/accounts";
 import * as orders from "../repositories/orders";
 import { requireUser } from "../services/identity";
 import { productSlug, salesCsv, salesRange, summarizeSales } from "../services/admin";
+import { readProductUpload } from "./product-images";
 
 export const inventory = endpoint(async (request) => {
   await requireUser(request, "ADMIN");
@@ -14,15 +15,23 @@ export const inventory = endpoint(async (request) => {
 
 export const createProduct = endpoint(async (request) => {
   await requireUser(request, "ADMIN");
-  const data = await input(request, productSchema);
-  return json({ product: await catalog.createProduct(data, productSlug(data.name)) }, 201);
+  const upload = await readProductUpload(request);
+  if (upload) {
+    const data = productSchema.omit({ image: true }).parse(upload.payload);
+    return json({ product: await catalog.createProduct(data, productSlug(data.name), upload.photo) }, 201);
+  }
+  const { image, ...data } = await input(request, productSchema);
+  return json({ product: await catalog.createProduct(data, productSlug(data.name), image) }, 201);
 });
 
 export const editProduct = endpoint(async (request, { params }) => {
   await requireUser(request, "ADMIN");
   const id = idSchema.parse((await params).id);
-  const { expectedStock, ...data } = await input(request, productEditSchema);
-  return json({ product: await catalog.updateProduct(id, data, expectedStock) });
+  const upload = await readProductUpload(request);
+  const { expectedStock, ...data } = upload
+    ? productEditSchema.omit({ image: true }).parse(upload.payload)
+    : await input(request, productEditSchema);
+  return json({ product: await catalog.updateProduct(id, data, expectedStock, upload?.photo) });
 });
 
 export const deleteProduct = endpoint(async (request, { params }) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BarChart3, Download, Package, Users } from "lucide-react";
+import { BarChart3, CreditCard, Download, Package, Printer, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { Order, Product, SalesSummary, User } from "@/lib/contracts";
 import { categories, dateLabel, money } from "@/lib/store";
@@ -14,6 +14,7 @@ export function AdminNav() {
     <Link href="/admin"><BarChart3 size={17} aria-hidden /> Sales</Link>
     <Link href="/admin/products"><Package size={17} aria-hidden /> Inventory</Link>
     <Link href="/admin/customers"><Users size={17} aria-hidden /> Customers</Link>
+    <Link href="/admin/payments"><CreditCard size={17} aria-hidden /> Payment reviews</Link>
   </div></nav>;
 }
 
@@ -26,9 +27,14 @@ export function AdminSales() {
     for (const [key, value] of new FormData(event.currentTarget)) if (typeof value === "string" && value.trim()) params.set(key, value.trim());
     setFilters(params.toString());
   }
-  return <div className="wrap page admin-page">
+  const applied = new URLSearchParams(filters);
+  return <div className="wrap page admin-page sales-report">
     <Breadcrumb items={[{ label: "Admin" }, { label: "Sales" }]} />
-    <PageHeading title="Sales dashboard">{data && <a className="button secondary" href={"/api/admin/sales/export?" + filters}><Download size={17} aria-hidden /> Export CSV</a>}</PageHeading>
+    <PageHeading title="Sales dashboard">{data && <div className="actions no-print">
+      <a className="button secondary" href={"/api/admin/sales/export?" + filters}><Download size={17} aria-hidden /> Export CSV</a>
+      <button className="button secondary" onClick={() => window.print()}><Printer size={17} aria-hidden /> Print or save PDF</button>
+    </div>}</PageHeading>
+    <p className="print-only">Signal Supply · {applied.get("customer") || "All customers"} · {applied.get("product") || "All products"} · {applied.get("from") || "Earliest"} to {applied.get("to") || "latest"} (UTC)</p>
     <form key={filters} className="filters sales-filters" onSubmit={apply}>
       <label>Customer<input name="customer" placeholder="Name or email" maxLength={254} defaultValue={new URLSearchParams(filters).get("customer") ?? ""} /></label>
       <label>Product<input name="product" placeholder="Product name" maxLength={120} defaultValue={new URLSearchParams(filters).get("product") ?? ""} /></label>
@@ -111,16 +117,27 @@ function ProductEditor({ product, onSave, onCancel }: { product?: Product; onSav
   const { notice } = useShop();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const uploaded = product?.image.startsWith("/api/product-images/");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const stock = Number(form.get("stock"));
-    const payload = {
+    const image = String(form.get("image") ?? "").trim();
+    const photo = form.get("photo");
+    const fields = {
       name: form.get("name"), brand: form.get("brand"), category: form.get("category"),
       price: Math.round(Number(form.get("price")) * 100), description: form.get("description"),
-      quality: form.get("quality"), image: form.get("image"), featured: form.has("featured"),
+      quality: form.get("quality"), featured: form.has("featured"),
       ...(product ? (stock === product.stock ? {} : { stock, expectedStock: product.stock }) : { stock }),
     };
+    let payload: FormData | typeof fields & { image?: string };
+    if (photo instanceof File && photo.size) {
+      payload = new FormData();
+      payload.set("product", JSON.stringify(fields));
+      payload.set("photo", photo);
+    } else {
+      payload = { ...fields, ...(!uploaded || image ? { image } : {}) };
+    }
     setPending(true); setError("");
     try {
       await api("/api/admin/products" + (product ? "/" + product.id : ""), product ? "PATCH" : "POST", payload);
@@ -138,7 +155,14 @@ function ProductEditor({ product, onSave, onCancel }: { product?: Product; onSav
       <label>Condition<input name="quality" defaultValue={product?.quality ?? "New"} maxLength={60} required /></label>
       <label>Price (CAD)<input name="price" type="number" min="0.01" max="100000" step="0.01" required defaultValue={product ? (product.price / 100).toFixed(2) : ""} /></label>
       <label>Stock quantity<input name="stock" type="number" min="0" max="100000" step="1" required defaultValue={product?.stock ?? 0} /></label>
-      <label className="wide">Image URL<input name="image" required maxLength={500} defaultValue={product?.image} placeholder="https://… or /images/laptop.jpg" /></label>
+      <div className="wide">
+        <label>Upload product image<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="upload-image-hint" /></label>
+        <small className="muted" id="upload-image-hint">JPEG, PNG, or WebP up to 1 MB. A selected file takes precedence over the image URL.</small>
+      </div>
+      <div className="wide">
+        <label>Image URL<input name="image" maxLength={500} defaultValue={uploaded ? "" : product?.image} placeholder="https://… or /images/laptop.jpg" aria-describedby={uploaded ? "image-url-hint" : undefined} /></label>
+        {uploaded && <small className="muted" id="image-url-hint">Leave this blank and skip uploading to keep the current photo.</small>}
+      </div>
       <label className="wide">Description<textarea name="description" rows={4} required maxLength={2000} defaultValue={product?.description} /></label>
     </div>
     <label className="check"><input type="checkbox" name="featured" defaultChecked={product?.featured ?? false} /> Prioritize in featured picks</label>

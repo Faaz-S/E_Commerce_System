@@ -5,6 +5,8 @@ import { emptyAddress, localDestination } from "../src/lib/store";
 import { hashPassword, verifyPassword } from "../src/server/password";
 import { csvCell, salesRange } from "../src/server/services/admin";
 import { simulatePayment } from "../src/server/services/commerce";
+import { sendConfirmation } from "../src/server/services/confirmation-email";
+import { answerQuestion } from "../src/lib/help";
 
 test("passwords are salted, verified, and rejected when incorrect or missing", async () => {
   const password = "TestPassword!123";
@@ -48,5 +50,29 @@ test("sales dates include the final UTC day and CSV escapes text safely", () => 
   assert.equal(range.until?.toISOString(), "2026-12-01T00:00:00.000Z");
   assert.equal(csvCell('A "quoted" name'), '"A ""quoted"" name"');
   assert.equal(csvCell("=1+2"), "\"'=1+2\"");
+});
+
+test("the help assistant finds store topics and falls back for other questions", () => {
+  assert.equal(answerQuestion("Why was my payment declined?").link?.href, "/cart");
+  assert.equal(answerQuestion("Show me my receipt").link?.href, "/account");
+  assert.equal(answerQuestion("Help me find a gaming mouse").link?.href, "/catalog");
+  assert.equal(answerQuestion("What is the weather?").link, undefined);
+});
+
+test("order confirmations send a plain-text receipt with a stable idempotency key", async () => {
+  const order = { id: "order-12345678", buyerName: "Demo Buyer", buyerEmail: "buyer@signal.example",
+    total: 7998, items: [{ name: "Demo gear", price: 3999, quantity: 2 }] };
+  const config = { key: "test-provider-key", from: "Store <orders@signal.example>" };
+  await sendConfirmation(order, config, async (url, options) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    assert.equal(options?.method, "POST");
+    assert.equal(new Headers(options?.headers).get("Idempotency-Key"), "order-confirmation/order-12345678");
+    const payload = JSON.parse(String(options?.body));
+    assert.deepEqual(payload.to, [order.buyerEmail]);
+    assert.match(payload.text, /2 × Demo gear.*\$79\.98/);
+    assert.equal(payload.html, undefined);
+    return new Response(null, { status: 200 });
+  });
+  await assert.rejects(sendConfirmation(order, config, async () => new Response(null, { status: 503 })), /did not accept/);
 });
 

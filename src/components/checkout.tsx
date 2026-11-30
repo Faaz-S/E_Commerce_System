@@ -77,6 +77,7 @@ function CheckoutForm({ user }: { user: User }) {
   const [same, setSame] = useState(!user.billing || Boolean(user.shipping && JSON.stringify(user.shipping) === JSON.stringify(user.billing)));
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [outcome, setOutcome] = useState("approve");
   const requestId = useRef<string | undefined>(undefined);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -88,7 +89,7 @@ function CheckoutForm({ user }: { user: User }) {
     try {
       const { id } = await api<{ id: string }>("/api/checkout", "POST", {
         requestId: requestId.current, expectedTotal: cart.total, shipping, billing: same ? shipping : readAddress(form, "billing"),
-        payment: form.get("payment"), outcome: form.get("outcome"),
+        payment: form.get("payment"), outcome, allowAdminReview: form.has("allow-admin-review"),
       });
       await reloadCart();
       router.push("/account/orders/" + id + "?confirmed=1");
@@ -107,7 +108,8 @@ function CheckoutForm({ user }: { user: User }) {
       <p className="muted">Address changes here apply to this order. Manage your saved addresses in <Link className="text-link" href="/account">My account</Link>.</p>
       <fieldset className="address-fields"><legend>Simulated payment</legend>
         <p>Use a preset demo card and choose a result to test checkout.</p>
-        <div className="field-grid"><CardSelect value={user.payment} required /><label>Test result<select name="outcome"><option value="approve">Approve payment</option><option value="decline">Decline payment</option></select></label></div>
+        <div className="field-grid"><CardSelect value={user.payment} required /><label>Test result<select value={outcome} onChange={(event) => setOutcome(event.target.value)}><option value="approve">Approve payment</option><option value="decline">Decline payment</option></select></label></div>
+        {outcome === "decline" && <label className="check payment-review-consent"><input type="checkbox" name="allow-admin-review" /> Let an administrator approve and complete this simulated order within 30 minutes.</label>}
       </fieldset>
     </div>
     <Summary cart={cart}>

@@ -30,6 +30,6 @@ export function checkout(buyer: Buyer, input: z.infer<typeof checkoutSchema>) {
     shipping: input.shipping,
     billing: input.billing,
     payment: demoCards[input.payment],
-  }, input.expectedTotal, () => simulatePayment(input.outcome));
+  }, input.expectedTotal, () => simulatePayment(input.outcome), input.allowAdminReview);
 }
 

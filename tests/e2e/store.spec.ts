@@ -298,3 +298,114 @@ test("mobile storefront fits the viewport and displays its images", async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test("the help chatbot answers typed questions and the sales report supports print", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Store help" }).click();
+  const chat = page.getByRole("log");
+  await page.getByRole("button", { name: "How do I check stock?" }).click();
+  await expect(chat.getByRole("link", { name: "Browse the catalogue" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Ask a store question" }).fill("Where is my receipt?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(chat.getByRole("link", { name: "View my account" })).toBeVisible();
+  await adminLogin(page.request);
+  await page.goto("/admin");
+  await expect(page.getByRole("button", { name: "Print or save PDF" })).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByText(/All customers · All products/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sales history" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Print or save PDF" })).toBeHidden();
+});
+
+test("administrator uploads and replaces a catalogue image from the inventory form", async ({ page, baseURL }) => {
+  const guest = await request.newContext({ baseURL });
+  await adminLogin(page.request);
+  const name = "Upload demo " + randomUUID().slice(0, 8);
+  await page.goto("/admin/products");
+  await page.getByRole("button", { name: "Add product" }).click();
+  await page.getByLabel("Product name").fill(name);
+  await page.getByLabel("Brand").fill("Playwright");
+  await page.getByLabel("Price (CAD)").fill("49.99");
+  await page.getByLabel("Stock quantity").fill("3");
+  await page.getByLabel("Description").fill("Image upload verification.");
+  await page.getByLabel("Upload product image").setInputFiles("public/images/keyboard.jpg");
+  const created = page.waitForResponse((res) => res.url().endsWith("/api/admin/products") && res.request().method() === "POST");
+  await page.getByRole("button", { name: "Save product" }).click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  const { product } = await response.json();
+  const path = "/api/admin/products/" + product.id;
+  try {
+    const denied = await guest.patch(path, { multipart: { product: "{}", photo: { name: "a.png", mimeType: "image/png", buffer: Buffer.from("no") } } });
+    expect(denied.status()).toBe(401);
+    const corrupt = await page.request.patch(path, { multipart: { product: "{}", photo: { name: "a.png", mimeType: "image/png", buffer: Buffer.from("bad bytes") } } });
+    expect(corrupt.status()).toBe(400);
+
+    const row = page.getByRole("row").filter({ hasText: product.name }).first();
+    const imagePath = (await (await guest.get("/api/products/" + product.slug)).json()).product.image;
+    expect(imagePath).toBe("/api/product-images/" + product.slug);
+    const image = await guest.get(imagePath);
+    expect(image.headers()["content-type"]).toBe("image/webp");
+    const original = await image.body();
+    expect(original.toString("ascii", 8, 12)).toBe("WEBP");
+
+    await row.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Upload product image").setInputFiles("public/images/watch.jpg");
+    await page.getByRole("button", { name: "Save product" }).click();
+    await expect(page.getByRole("heading", { name: "Edit " + product.name })).toHaveCount(0);
+    expect((await (await guest.get(imagePath)).body()).equals(original)).toBe(false);
+    await page.goto("/product/" + product.slug);
+    await expect(page.locator(".detail-image img")).toHaveAttribute("src", imagePath);
+  } finally {
+    await page.request.delete(path);
+    await guest.dispose();
+  }
+});
+
+test("admin payment recovery requires consent, rejects a changed bag and creates only one order", async ({ page, baseURL }) => {
+  const buyer = await request.newContext({ baseURL });
+  await adminLogin(page.request);
+  const product = await productFixture(page.request, 5);
+  try {
+    await newCustomer(buyer);
+    const { user } = await (await buyer.get("/api/account")).json();
+    const cart = await buyer.post("/api/cart", { data: { productId: product.id, quantity: 1 } });
+    expect(cart.status()).toBe(201);
+    const data = { requestId: randomUUID(), expectedTotal: product.price, shipping: address, billing: address, payment: "visa", outcome: "decline" };
+    const attempts = async () => (await (await page.request.get("/api/admin/payments")).json()).attempts as { id: string; buyerEmail: string; status: string; orderId?: string }[];
+    expect((await buyer.post("/api/checkout", { data })).status()).toBe(402);
+    expect((await attempts()).find((entry) => entry.buyerEmail === user.email)).toBeUndefined();
+
+    const decline = await buyer.post("/api/checkout", { data: { ...data, allowAdminReview: true } });
+    expect(decline.status()).toBe(402);
+    expect((await decline.json()).error).toBe("Credit Card Authorization Failed.");
+    expect((await (await buyer.get("/api/account/orders")).json()).orders).toHaveLength(0);
+    expect((await (await buyer.get("/api/products/" + product.slug)).json()).product.stock).toBe(5);
+    const pending = (await attempts()).find((entry) => entry.buyerEmail === user.email)!;
+    const approve = "/api/admin/payments/" + pending.id + "/approve";
+    expect((await buyer.get("/api/admin/payments")).status()).toBe(403);
+    expect((await buyer.post(approve)).status()).toBe(403);
+
+    const line = "/api/cart/" + product.id;
+    expect((await buyer.patch(line, { data: { quantity: 2 } })).ok()).toBe(true);
+    expect((await buyer.patch(line, { data: { quantity: 1 } })).ok()).toBe(true);
+    expect((await page.request.post(approve)).status()).toBe(409);
+    expect((await buyer.post("/api/checkout", { data: { ...data, allowAdminReview: true } })).status()).toBe(402);
+    await page.goto("/admin/payments");
+    const row = page.getByRole("row").filter({ hasText: user.email });
+    await row.getByRole("button", { name: "Approve demo payment" }).click();
+    await expect(row.getByRole("link", { name: "View order" })).toBeVisible();
+    await expect(row).toContainText("Approved by admin");
+    const replay = await page.request.post(approve);
+    expect(replay.ok()).toBe(true);
+    const { id } = await replay.json();
+    const { orders } = await (await buyer.get("/api/account/orders")).json();
+    expect(orders).toHaveLength(1);
+    expect(orders[0].id).toBe(id);
+    expect((await (await buyer.get("/api/cart")).json()).count).toBe(0);
+    expect((await (await buyer.get("/api/products/" + product.slug)).json()).product.stock).toBe(4);
+  } finally {
+    await page.request.delete("/api/admin/products/" + product.id);
+    await buyer.dispose();
+  }
+});
+

@@ -4,6 +4,7 @@ import { readLines, writeLine } from "../repositories/cart";
 import { checkout, summarizeCart } from "../services/commerce";
 import { cartIdentity, requireUser, setGuestCookie } from "../services/identity";
 import { StoreError } from "../errors";
+import { emailOrderConfirmation } from "../services/confirmation-email";
 
 export const getCart = endpoint(async (request) => {
   const { ownerKey, guestToken } = await cartIdentity(request, true);
@@ -35,6 +36,7 @@ export const removeItem = endpoint(async (request, { params }) => {
 export const confirmOrder = endpoint(async (request) => {
   const user = await requireUser(request, "CUSTOMER");
   const order = await checkout(user, await input(request, checkoutSchema));
+  await emailOrderConfirmation(order);
   return json({ id: order.id }, 201);
 });
 
