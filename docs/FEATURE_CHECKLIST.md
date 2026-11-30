@@ -14,7 +14,7 @@ Source reviewed against all eight pages of [Description.pdf](Description.pdf), i
 | Requirement | Implementation | Verification |
 | --- | --- | --- |
 | MVC separation, REST API, DAO and database | View, controller, service and repository modules. Prisma schema and migrations persist the store in PostgreSQL. | Production build, clean migration, repeat seed and HTTP tests |
-| Input handling and backend test cases | Zod validation, user-facing errors, HTTP status codes and browser and API assertions. | Unit suite and Playwright suite |
+| Input handling and backend test cases | Zod validation, user-facing errors, HTTP status codes and browser and API assertions. | Unit suite, Playwright suite, and the [curl script and Postman collection](../tests/api/README.md) for cart, checkout and payment |
 | Customer registration, sign-in and sign-out | Password hashing, expiring sessions, and registration that collects saved addresses and a demo payment choice when entered from checkout. | Password unit tests and checkout and session scenarios |
 | Editable customer profile and purchase history | Name, email, phone, shipping, billing and demo payment fields. Account links to itemized order details. | Customer profile save, checkout and history scenario |
 | Public catalogue and product images | Database-backed products, category and brand navigation, image links, detail pages showing brand, condition, description, price and exact stock. | Catalogue and mobile scenarios |
