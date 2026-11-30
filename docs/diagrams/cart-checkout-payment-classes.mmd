@@ -1,0 +1,96 @@
+classDiagram
+  direction TB
+
+  class ShopProvider {
+    <<View>>
+    +cart: Cart
+    +add(product, quantity)
+    +change(product, quantity)
+    +reloadCart()
+  }
+  class CartView {
+    <<View>>
+    +update(product, quantity)
+  }
+  class CheckoutForm {
+    <<View>>
+    -requestId: string
+    -outcome: auto | approve | decline
+    +submit(form)
+  }
+
+  class CartController {
+    <<Controller>>
+    +getCart() GET /api/cart
+    +addItem() POST /api/cart
+    +setItem() PATCH /api/cart/:id
+    +removeItem() DELETE /api/cart/:id
+    +confirmOrder() POST /api/checkout
+  }
+  class PaymentController {
+    <<Controller>>
+    +authorize() POST /api/payments/authorize
+    +paymentReviews() GET /api/admin/payments
+    +approvePayment() POST /api/admin/payments/:id/approve
+  }
+
+  class IdentityService {
+    <<Service>>
+    +cartIdentity(request) ownerKey
+    +requireUser(request, role)
+    +signIn(request, response, userId)
+  }
+  class CommerceService {
+    <<Service / Facade>>
+    +summarizeCart(lines) Cart
+    +checkout(buyer, input) Order
+  }
+  class PaymentService {
+    <<Service>>
+    +DECLINE_EVERY = 3
+    +decide(requestNumber, testOutcome) Decision
+    +authorizePayment(request, conn) PaymentResult
+  }
+
+  class CartRepository {
+    <<DAO>>
+    +lockCart(tx, ownerKey)
+    +readLines(ownerKey) CartLine[]
+    +writeLine(ownerKey, productId, quantity, mode)
+    +clearCart(tx, ownerKey)
+    +mergeCarts(guestKey, ownerKey)
+  }
+  class OrderRepository {
+    <<DAO>>
+    +placeOrder(ownerKey, purchase, expectedTotal, authorize, allowAdminReview)
+    -finalizeOrder(tx, ownerKey, purchase, expectedTotal, action)
+    +approveDeclinedPayment(id)
+    +getOrder(id, userId)
+    +customerOrders(userId)
+  }
+  class PaymentRepository {
+    <<DAO>>
+    +createAuthorization(data, conn)
+    +recordDecision(id, approved, decidedBy, conn)
+  }
+  class Database {
+    <<Singleton>>
+    +db: PrismaClient
+  }
+
+  ShopProvider --> CartController : JSON over HTTP
+  CartView --> ShopProvider
+  CheckoutForm --> CartController : POST /api/checkout
+  CartController --> IdentityService : who owns the cart
+  CartController --> CartRepository
+  CartController --> CommerceService
+  PaymentController --> PaymentService
+  PaymentController --> OrderRepository
+  IdentityService --> CartRepository : merge guest cart on sign-in
+  CommerceService --> OrderRepository : place order
+  CommerceService --> PaymentService : charge inside the transaction
+  OrderRepository --> CartRepository : lock, read, clear
+  PaymentService --> PaymentRepository
+  CartRepository --> Database
+  OrderRepository --> Database
+  PaymentRepository --> Database

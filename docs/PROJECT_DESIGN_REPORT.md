@@ -94,7 +94,7 @@ sequenceDiagram
   Buyer->>API: Confirm order
   API->>Service: Authorized customer and validated form
   Service->>DB: Lock cart and load current quantities
-  DB->>Service: Run payment simulation
+  DB->>Service: Call payment service (declines every 3rd request)
   alt Declined
     Service-->>API: HTTP 402
     API-->>Buyer: Credit Card Authorization Failed.
@@ -106,7 +106,7 @@ sequenceDiagram
   end
 ```
 
-Stock can change after a shopper adds an item. Checkout rechecks availability using a transaction and conditional row updates. When two buyers compete for the last unit, one update succeeds and the other transaction returns a conflict. Consistent row-lock order reduces contention between multi-item orders. A declined payment or an inventory conflict leaves the cart available for correction or retry.
+Stock can change after a shopper adds an item. Checkout rechecks availability using a transaction and conditional row updates. When two buyers compete for the last unit, one update succeeds and the other transaction returns a conflict. Consistent row-lock order reduces contention between multi-item orders. A declined payment or an inventory conflict leaves the cart available for correction or retry. The [cart, ordering and payment design](CART_CHECKOUT_PAYMENT_DESIGN.md) covers this module in detail, with its class diagram.
 
 ## 7. Administrator use cases
 
@@ -118,7 +118,7 @@ The inventory view creates and edits products, including condition, price, stock
 
 Passwords are salted and hashed with scrypt. Sessions are represented by opaque random tokens stored in HTTP-only cookies, with digest and expiration on the server. Authorization is checked on admin resource access and customer order reads. Registration validates profile fields and creates customers. Stock and checkout rules run on the server independently of browser control states. Prisma uses parameterized queries, including the explicit locking queries.
 
-The payment method is a preset test choice. Persisted order data contains the demo brand and last four digits. The payment result is selected in the checkout UI so the success and failure paths are reproducible during a demonstration.
+The payment method is a preset test choice. Persisted order data contains the demo brand and last four digits. A mock payment service declines every third payment request and logs each one. Testers can also force an approval or a decline from the checkout page, so both paths are reproducible during a demonstration.
 
 ## 9. Testing, deployment and implementation challenges
 

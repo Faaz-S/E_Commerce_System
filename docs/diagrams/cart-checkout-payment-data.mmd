@@ -1,0 +1,59 @@
+erDiagram
+  DECLINED_PAYMENT |o--o| ORDER : "becomes"
+  ORDER ||--|{ ORDER_ITEM : "contains"
+  ORDER_ITEM }o--|| PRODUCT : "sells"
+  CART_LINE }o--|| PRODUCT : "holds"
+  STOCK_MOVEMENT }o--|| PRODUCT : "changes"
+  PRODUCT {
+    string id PK
+    string name
+    int price "cents"
+    int stock
+    boolean active
+  }
+  CART_LINE {
+    string ownerKey PK "guest or user"
+    string productId PK, FK
+    int quantity
+    datetime updatedAt
+  }
+  ORDER {
+    string id PK
+    string userId FK
+    string requestId "unique per user"
+    json shipping
+    json billing
+    json payment "brand, last4"
+    int total "cents"
+    datetime createdAt
+  }
+  ORDER_ITEM {
+    string id PK
+    string orderId FK
+    string productId FK
+    string name "copied at purchase"
+    int price "copied at purchase"
+    int quantity
+  }
+  STOCK_MOVEMENT {
+    string id PK
+    string productId FK
+    int delta
+    string reason
+  }
+  DECLINED_PAYMENT {
+    string id PK
+    string requestId
+    int total
+    string cartSnapshot "hash of the bag"
+    string orderId FK "set once approved"
+    boolean approvedByAdmin
+  }
+  PAYMENT_AUTHORIZATION {
+    int id PK "request number"
+    int amount "cents"
+    string cardBrand
+    string cardLast4
+    boolean approved
+    string decidedBy
+  }
