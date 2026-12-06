@@ -69,9 +69,13 @@ test("guest catalogue filters and sorts by category, brand, keyword, price and n
   await page.getByRole("link", { name: "Shop all gear" }).click();
   await expect(page.getByRole("heading", { name: "Shop all gear" })).toBeVisible();
   await page.locator(".catalog-chips").getByRole("link", { name: "Audio" }).click();
+  await expect(page.getByRole("heading", { name: "Audio", exact: true })).toBeVisible();
   await page.getByLabel("Search products").fill("wireless");
   await page.getByLabel("Sort by").selectOption("price-desc");
   await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("category") === "Audio"
+    && url.searchParams.get("q") === "wireless"
+    && url.searchParams.get("sort") === "price-desc");
   await expect(page.locator(".product-card").first()).toContainText("WH-1000XM5");
   await page.getByLabel("Brand").selectOption("Apple");
   await page.getByRole("button", { name: "Apply filters" }).click();
