@@ -5,6 +5,8 @@ import { CheckCircle2, Heart, Package, Settings, ShieldCheck } from "lucide-reac
 import { useState, type FormEvent } from "react";
 import type { Address, Order, Product, User } from "@/lib/contracts";
 import { dateLabel, money } from "@/lib/store";
+import { profileSchema } from "@/lib/validation";
+import { useFormFeedback } from "./form-feedback";
 import { ProfileFields, readProfile } from "./profile-fields";
 import { api, message, useResource, useShop } from "./shop";
 import { Alert, Breadcrumb, Empty, Loading, PageHeading, ProductCard } from "./ui";
@@ -45,25 +47,32 @@ export function AccountView() {
 
 export function ProfileEditor({ user, path, onSave }: { user: User; path: string; onSave: (user: User) => void }) {
   const { notice } = useShop();
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const feedback = useFormFeedback();
+  const { errors, error, pending } = feedback;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const profile = readProfile(new FormData(event.currentTarget));
-    setSaving(true); setError("");
+    if (feedback.busy.current) return;
+    const element = event.currentTarget;
+    const form = new FormData(element);
+    const profile = profileSchema.safeParse(readProfile(form));
+    if (!profile.success) {
+      feedback.reportIssues(element, profile.error.issues, form.has("same-address"));
+      return;
+    }
+    feedback.start();
     try {
-      const result = await api<{ user: User }>(path, "PATCH", profile);
+      const result = await api<{ user: User }>(path, "PATCH", profile.data);
       onSave(result.user);
       notice("Profile saved.");
-    } catch (error) { setError(message(error)); }
-    finally { setSaving(false); }
+    } catch (failure) { feedback.reportFailure(element, failure, { submitted: form, emailConflict: true }); }
+    finally { feedback.finish(); }
   }
 
-  return <form className="panel form-stack" onSubmit={submit}>
+  return <form className="panel form-stack" noValidate onSubmit={submit} onChange={feedback.clearFields}>
     <div className="section-heading"><h2>Personal details</h2><Settings size={20} aria-hidden /></div>
-    <ProfileFields profile={user} />
+    <ProfileFields profile={user} errors={errors} />
     <Alert>{error}</Alert>
-    <button className="button primary" disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
+    <button className="button primary" disabled={pending}>{pending ? "Saving…" : "Save profile"}</button>
   </form>;
 }
 
@@ -95,14 +104,14 @@ export function OrderView({ id, admin = false, confirmed = false }: { id: string
     {user === null && <SignInPrompt next={(admin ? "/admin/sales/" : "/account/orders/") + id}>Sign in to view this order.</SignInPrompt>}
     {detail && <div className="two-column">
       <section className="panel"><h2>Order #{detail.id.slice(-8).toUpperCase()}</h2><p className="muted">{dateLabel(detail.createdAt)} · Confirmed</p>
-        <div className="table-wrap"><table>
+        <div className="table-wrap"><table className={!admin ? "customer-order-table" : undefined}>
           <thead><tr><th scope="col">Product</th><th scope="col">Price</th><th scope="col">Qty</th><th scope="col">Subtotal</th></tr></thead>
           <tbody>{detail.items.map((item) => <tr key={item.id}><td>{item.name}</td><td>{money(item.price)}</td><td>{item.quantity}</td><td>{money(item.price * item.quantity)}</td></tr>)}</tbody>
           <tfoot><tr><th scope="row" colSpan={3}>Total (CAD)</th><td><strong>{money(detail.total)}</strong></td></tr></tfoot>
         </table></div>
         <Link className="button secondary" href={admin ? "/admin" : "/catalog"}>{admin ? "Back to sales" : "Continue shopping"}</Link>
       </section>
-      <aside className="panel form-stack"><div><h3>Customer</h3><p>{detail.buyerName}<br />{detail.buyerEmail}</p></div>
+      <aside className="panel form-stack order-contact"><div><h3>Customer</h3><p>{detail.buyerName}<br />{detail.buyerEmail}</p></div>
         <AddressBlock title="Shipping" address={detail.shipping} /><AddressBlock title="Billing" address={detail.billing} />
         <div><h3>Simulated payment</h3><p>{detail.payment.brand} ending {detail.payment.last4}</p></div>
         {detail.confirmationSentAt && <p className="muted">We sent the order confirmation to {detail.buyerEmail}.</p>}
