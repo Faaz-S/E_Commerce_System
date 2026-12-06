@@ -123,6 +123,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       if (adding) notice(`Added to bag · ${money(product.price * quantity)}`);
     } catch (error) {
       setCart(previous);
+      if (error instanceof ApiError && error.status === 409) await reloadCart();
       throw error;
     } finally {
       busy.current = false;
