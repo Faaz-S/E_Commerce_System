@@ -26,6 +26,42 @@ async function newCustomer(client: APIRequestContext) {
   expect(response.status()).toBe(201);
 }
 
+test("customer profile updates persist and prefill the next checkout", async ({ page }) => {
+  const buyer = email();
+  const registration = await page.request.post("/api/auth/register", { data: {
+    name: address.name, email: buyer, phone: "", password, shipping: address, billing: address, payment: "visa",
+  } });
+  expect(registration.status()).toBe(201);
+
+  await page.goto("/account");
+  const newName = "Updated Buyer";
+  const newStreet = "100 Updated Lane";
+  const shipping = page.getByRole("group", { name: "Shipping address" });
+  await page.getByLabel("Full name").fill(newName);
+  await shipping.getByLabel("Street address").fill(newStreet);
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Profile saved." })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto("/login?next=%2Faccount");
+  await page.getByLabel("Email address").fill(buyer);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByLabel("Full name")).toHaveValue(newName);
+  await expect(shipping.getByLabel("Street address")).toHaveValue(newStreet);
+
+  await page.goto("/product/google-pixel-8");
+  await page.getByRole("button", { name: "Add to bag" }).click();
+  await expect(page.getByRole("link", { name: "Shopping bag, 1 item" })).toBeVisible();
+  await page.goto("/checkout");
+  await expect(shipping.getByLabel("Street address")).toHaveValue(newStreet);
+  const sameAddress = page.getByLabel("Use the shipping address for billing");
+  await expect(sameAddress).toBeChecked();
+  await sameAddress.uncheck();
+  await expect(page.getByRole("group", { name: "Billing address" }).getByLabel("Street address")).toHaveValue(newStreet);
+});
+
 test("guest catalogue filters and sorts by category, brand, keyword, price and name", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Upgrade your everyday." })).toBeVisible();
@@ -33,9 +69,13 @@ test("guest catalogue filters and sorts by category, brand, keyword, price and n
   await page.getByRole("link", { name: "Shop all gear" }).click();
   await expect(page.getByRole("heading", { name: "Shop all gear" })).toBeVisible();
   await page.locator(".catalog-chips").getByRole("link", { name: "Audio" }).click();
+  await expect(page.getByRole("heading", { name: "Audio", exact: true })).toBeVisible();
   await page.getByLabel("Search products").fill("wireless");
   await page.getByLabel("Sort by").selectOption("price-desc");
   await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("category") === "Audio"
+    && url.searchParams.get("q") === "wireless"
+    && url.searchParams.get("sort") === "price-desc");
   await expect(page.locator(".product-card").first()).toContainText("WH-1000XM5");
   await page.getByLabel("Brand").selectOption("Apple");
   await page.getByRole("button", { name: "Apply filters" }).click();
