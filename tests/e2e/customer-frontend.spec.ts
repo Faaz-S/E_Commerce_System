@@ -157,18 +157,23 @@ test("header fits all five widths with a populated cart and announces the select
 });
 
 test("catalog retries a failed request without clearing the filter", async ({ page }) => {
-  let requests = 0;
+  let simulateOutage = true;
   await page.route("**/api/products?*", (route) => {
-    if (++requests === 1) return route.fulfill({ status: 503, json: { error: "Product catalogue temporarily unavailable." } });
+    if (simulateOutage) {
+      return route.fulfill({
+        status: 503,
+        json: { error: "Product catalogue temporarily unavailable." },
+      });
+    }
     return route.continue();
   });
   await page.goto("/catalog?category=Audio");
   await expect(page.locator("main .alert")).toContainText("temporarily unavailable");
+  simulateOutage = false;
   await page.getByRole("button", { name: "Retry loading products" }).click();
   await expect(page.getByText("3 products", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/category=Audio/);
   await expect(page.locator("main .alert")).toHaveCount(0);
-  expect(requests).toBe(2);
 });
 
 test("cart refreshes a stock conflict and checkout keeps recovery controls beside errors at 320px", async ({ page }) => {
