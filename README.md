@@ -1,102 +1,107 @@
 # Signal Supply
 
-Signal Supply is an EECS 4413 electronics store with a public catalogue, guest shopping bags, customer checkout and a role-protected admin dashboard. The project uses Next.js App Router, TypeScript, Tailwind CSS, Prisma and PostgreSQL. All amounts are CAD and checkout uses preset demo cards.
+**Live store** · [ecommercesystem-chi.vercel.app](https://ecommercesystem-chi.vercel.app/)
 
-## Run locally with Neon
+Signal Supply is an electronics store built for EECS 4413. It sells sample laptops, smartphones, audio gear, gaming accessories, wearables, and other electronics. Prices are displayed in Canadian dollars. Checkout uses simulated cards and payment outcomes.
 
-1. Install Node.js 22 and open the repository root. Run `npm ci` to install dependencies and generate the Prisma client.
-2. Create a Neon project and database. In **Connect**, copy the pooled connection string to `DATABASE_URL` and the direct connection string to `DIRECT_URL`. Copy `.env.example` to `.env` first. Keep `sslmode=require` from Neon. [Neon connection setup](https://neon.com/docs/connect/connect-from-any-app)
-3. Apply the tracked migration, seed the database and start Next.js.
+## Run locally
 
-   ```sh
-   npm run db:migrate
-   npm run db:seed
-   npm run dev
-   ```
+Use Node.js 22 and a development PostgreSQL database. Copy `.env.example` to `.env` and configure it for that database. Then run:
 
-4. Open [localhost:3000](http://localhost:3000). Use `/admin` for the administration dashboard.
+```sh
+npm ci
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
 
-In PowerShell, use `npm.cmd` if the execution policy blocks `npm.ps1`.
+Open [localhost:3000](http://localhost:3000). The seed creates sample products, stock levels, demo accounts, and historical orders. On Windows, use `npm.cmd` if PowerShell blocks the npm script wrapper.
 
-| Local demo account | Email | Password |
+## Store features
+
+| Who | What they can do |
+| --- | --- |
+| Guest | Browse the catalogue, search by keyword, filter by category or brand, sort by price or name, and open product pages with images, descriptions, condition, and stock. Add, remove, or change quantities in the shopping bag and see totals update immediately. |
+| Customer | Register, sign in, and manage profile details, saved addresses, and a demo payment method. Keep the bag across sign-ins, check out with saved or temporary details, and view itemized order history. Save items to a wishlist and write or update a five-star rating and review. |
+| Administrator | Add, edit, and remove listings, adjust stock, view stock movements, and upload or replace product images. View and update customer accounts, inspect orders, and filter sales by customer, product, or date. View daily revenue charts and export sales as CSV or print them to PDF. |
+
+The home page features in-stock best sellers and curated products. Product pages show related items and low-stock notices. The store-help assistant answers common questions and links to relevant pages. The optional Resend integration sends a plain-text receipt after an approved order when configured.
+
+## Checkout and inventory
+
+1. **Keep the bag through sign-in.** A guest can build a bag before signing in. On sign-in or registration, the server merges guest quantities into the saved customer bag.
+2. **Confirm the order.** Checkout loads the saved shipping, billing, and demo payment choices. The customer can supply temporary details for the current order. The test outcome defaults to approval, and **Decline payment** exercises the failure path.
+3. **Validate against current inventory.** The order repository locks the bag for the transaction, checks that products are active and in stock, and compares the current total with the submitted total.
+4. **Handle the result.** A decline returns HTTP 402 with **Credit Card Authorization Failed.** and leaves the bag, stock, and order history intact. Approval conditionally decrements stock, creates the order and stock movement records, and clears the bag in one transaction. If stock or pricing changes during checkout, the transaction rolls back.
+5. **Protect retries.** Each checkout includes a request ID. Repeating a successful request returns the original order. Customers can also opt in to administrator review of a decline. An administrator has 30 minutes to approve it, subject to the original bag and current inventory checks.
+
+## Architecture
+
+The application uses **Next.js App Router, React, TypeScript, Tailwind CSS, and Zod**. Vercel hosts the application, and **Prisma** connects it to **Neon PostgreSQL**. The UI and REST endpoints run in the same Next.js deployment. PostgreSQL stores catalogue, inventory, account, cart, and order data separately.
+
+```mermaid
+flowchart LR
+    Browser["React views"] --> API["Next.js route handlers and controllers"]
+    API --> Services["Identity, checkout, and reporting services"]
+    API --> Repositories["DAO repositories"]
+    Services --> Repositories
+    Repositories --> Database["Neon PostgreSQL via Prisma"]
+```
+
+| Layer | Location | Responsibility |
 | --- | --- | --- |
-| Customer | `customer@signal.example` | `SignalCustomer!26` |
-| Administrator | `admin@signal.example` | `SignalAdmin!26` |
+| Views | [src/app](src/app), [src/components](src/components) | Render the storefront, account pages, and admin dashboard. Handle navigation, forms, and immediate cart totals. |
+| Controllers | [src/app/api](src/app/api), [src/server/controllers](src/server/controllers) | Expose JSON endpoints, validate input, enforce access, and translate results into HTTP responses. |
+| Services | [src/server/services](src/server/services) | Coordinate authentication, cart identity, checkout, payment simulation, sales reporting, and order receipts. |
+| Data access | [src/server/repositories](src/server/repositories) | Query and update data through Prisma and manage transactions and concurrency. |
+| Storage | [prisma/schema.prisma](prisma/schema.prisma), [prisma/migrations](prisma/migrations) | Define the PostgreSQL schema, relationships, indexes, and migrations. |
 
-The seed creates 12 products, four historical orders, a saved customer address and a sample review. Run it again to fill in missing seed records. Existing accounts and inventory retain their current values. Use a clean database for a fresh demo.
+The views and controllers provide the MVC separation. Repositories act as DAOs and keep database operations out of UI code. Controllers can call a repository directly for simple reads. Services coordinate operations with additional business rules.
 
-## Demo flow
+### Database model
 
-1. Open **Shop all**, switch to **Audio**, search for wireless gear, and sort by price. Open a product image and check its stock.
-2. Add an item as a guest. Increase or decrease its quantity in the bag, then go back to the catalogue and confirm your selection is still there.
-3. Open checkout and sign in as the demo customer or create an account from checkout. Choose **Decline payment** and check that the bag remains populated. Switch to **Approve payment** and check the confirmation, empty bag, reduced stock, and account purchase history.
-4. Sign out, then sign in as the admin. Filter sales by product or customer, open an order and export a CSV. Use **Inventory** to edit stock and an image URL. Use **Customers** to view an account and its orders.
+| Records | What they store |
+| --- | --- |
+| `User`, `Session` | Customer and admin roles, password hashes, saved profile data, and expiring session-token digests. |
+| `Product`, `ProductImage`, `StockMovement` | Catalogue entries, optimized uploaded images, inventory counts, and stock adjustments. Prices are stored in integer cents. Removing a listing preserves its order and inventory history. |
+| `CartLine` | One quantity per product and bag owner. Guest bags use a cookie-backed identity. Signed-in bags belong to the customer. |
+| `Order`, `OrderItem` | The buyer, addresses, demo payment details, and item names, quantities, and prices at the time of the order. A unique customer and request ID pair prevents duplicate orders. |
+| `Wishlist`, `Review`, `DeclinedPayment` | Per-product customer bookmarks and ratings, plus opt-in payment review requests and their eventual order links. |
 
-## Bonus demo
+### Authentication and payment data
 
-- Open **Store help** in the footer. Ask about stock, checkout or an order and follow the suggested link.
-- In **Admin → Inventory**, choose a JPEG, PNG, or WebP file up to 1 MB when creating or editing a product. The image is stored in PostgreSQL. The form also accepts an image URL.
-- At checkout, select **Decline payment** and opt in to admin review. Sign in as an admin and open **Payment reviews**. Approve a pending review within 30 minutes while the buyer's original bag and stock are still available. The buyer can see the resulting order in purchase history.
-- Filter the sales dashboard and select **Print or save PDF**. Choose **Save as PDF** in the print dialog. CSV export is available from the same dashboard.
+Passwords are salted and hashed with scrypt. Sessions use random tokens in HTTP-only, SameSite cookies, with secure cookies on HTTPS. Admin routes check the role on the server, and customer order reads check ownership. The server maps preset demo card choices to a brand and last four digits. Checkout processes no real funds and stores no full card numbers or security codes.
 
-### Optional confirmation emails
+### REST API overview
 
-Set `RESEND_API_KEY` and `ORDER_EMAIL_FROM` to enable confirmation emails. Use the full sender address from a verified Resend domain, such as `Signal Supply <orders@your-domain.example>`. Set both values in local `.env` for local testing or in Vercel's Production environment for the published store. Use a real test inbox for the customer account when checking delivery. The order confirmation page is always available. [Resend send email](https://resend.com/docs/api-reference/emails/send-email)
+| Area | Routes |
+| --- | --- |
+| Catalogue | `GET /api/products`, `GET /api/products/featured`, `GET /api/products/:slug` |
+| Shopping bag | `GET, POST /api/cart`, `PATCH, DELETE /api/cart/:id` |
+| Authentication | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout` |
+| Account and orders | `GET, PATCH /api/account`, `GET /api/account/orders`, `GET /api/account/orders/:id` |
+| Checkout | `POST /api/checkout` |
+| Wishlist and reviews | `GET /api/account/wishlist`, `PUT, DELETE /api/account/wishlist/:id`, `PUT /api/products/:slug/review` |
+| Admin inventory and images | `GET, POST /api/admin/products`, `PATCH, DELETE /api/admin/products/:id`, `GET /api/product-images/:slug` |
+| Admin customers | `GET /api/admin/customers`, `GET, PATCH /api/admin/customers/:id` |
+| Admin sales | `GET /api/admin/sales`, `GET /api/admin/sales/:id`, `GET /api/admin/sales/export` |
+| Admin payment reviews | `GET /api/admin/payments`, `POST /api/admin/payments/:id/approve` |
 
-## Checks
+## Testing and CI
+
+The unit suite in [tests/core.test.ts](tests/core.test.ts) covers password handling, validation, simulated payments, redirect handling, sales reporting, store help, and receipt behavior. The [Playwright suite](tests/e2e) exercises the catalogue, account edits, checkout, competing orders, admin operations, and mobile and form behavior.
+
+[Store CI](.github/workflows/ci.yml) runs on pull requests and branch pushes and can also be started manually. It installs dependencies, runs lint, TypeScript, and unit tests, then migrates and seeds a temporary PostgreSQL database, builds the application, and runs Playwright in Chromium. Failed browser runs can attach Playwright traces to the workflow run.
+
+To run the checks locally:
 
 ```sh
 npm run lint
 npm run typecheck
 npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-For the browser and HTTP integration suite, point `.env` at a **disposable PostgreSQL database**, migrate and seed it, install Chromium with `npx playwright install chromium`, then run `npm run test:e2e`. The tests create demo accounts, purchases and inventory changes. Set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome or `E2E_BASE_URL` to exercise an already running server.
-
-## Publish to GitHub and Vercel
-
-### 1. Push the source
-
-This checkout already uses `main` and the `origin` remote points to `Faaz-S/E_Commerce_System`. In the repository root, stage the source and review the list before committing. Commit `.env.example` and keep your real `.env` private. [GitHub push guide](https://docs.github.com/en/get-started/using-git/pushing-commits-to-a-remote-repository)
-
-```sh
-git add .
-git diff --cached --name-only
-git commit -m "Build EECS 4413 e-commerce store"
-git push -u origin main
-```
-
-### 2. Prepare Neon
-
-Create a fresh Neon project or database for the public store. In the Neon console, click **Connect** and select your branch, database and role. Copy the pooled PostgreSQL URL with connection pooling enabled. Turn pooling off and copy the direct URL for the same database. Use the full URLs from Neon, including their connection parameters. [Neon connection guide](https://neon.com/docs/connect/connect-from-any-app)
-
-Copy `.env.example` to `.env` if you need a local env file. Fill it in as follows.
-
-| Variable | Value | Where it goes |
-| --- | --- | --- |
-| `DATABASE_URL` | Pooled PostgreSQL URL, with `-pooler` in the hostname | Local `.env` and Vercel Production |
-| `DIRECT_URL` | Direct PostgreSQL URL for the same database | Local `.env` for migrations |
-| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Email and private password for the demo administrator | Local `.env` before the first seed |
-| `SEED_CUSTOMER_EMAIL`, `SEED_CUSTOMER_PASSWORD` | A different email and private password for the demo customer | Local `.env` before the first seed |
-
-Use at least 12 characters for each seed password. The connection URLs contain the database credentials. `DATABASE_URL` is the only required runtime credential. Confirmation email delivery uses the optional Resend settings above. Checkout uses the built-in simulator, and GitHub access is authorized through Vercel's import screen.
-
-Use Node.js 22 and run these commands from the repository root, with `.env` pointing to the new database.
-
-```sh
-npm ci
-npm run db:migrate
-npm run db:seed
-```
-
-### 3. Deploy and verify
-
-1. In Vercel, select **Add New → Project**, connect your GitHub account and import `Faaz-S/E_Commerce_System`. Use the Next.js preset, the repository root and the default build settings. The project's `package.json` selects Node.js 22. [Vercel Git import](https://vercel.com/docs/git) · [Vercel Node.js versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)
-2. Under **Environment Variables**, add `DATABASE_URL` with the full pooled Neon URL and select **Production**. Paste the value without surrounding quotes. If you add or change this variable after deployment, redeploy for it to take effect. Use a separate Neon branch if you later configure Preview deployments. [Vercel environment variables](https://vercel.com/docs/environment-variables)
-3. Click **Deploy**. Open the production URL in a private browser window. Check that the catalogue loads, decline and then approve a demo purchase, and sign in to `/admin` to confirm the sale and reduced stock. Share the production URL for your submission.
-
-For an existing deployment, point your local `.env` at the same Neon database and run `npm run db:migrate` before pushing schema changes. The bonus migration adds image uploads, payment reviews and confirmation email status to the existing database.
-
-See the [feature checklist](docs/FEATURE_CHECKLIST.md), [architecture](docs/ARCHITECTURE.md), [design report draft](docs/PROJECT_DESIGN_REPORT.md), and [photo credits](docs/PHOTO_CREDITS.md).
-
+Run the browser and API tests against a disposable, seeded database. The tests create accounts and orders and adjust inventory.
