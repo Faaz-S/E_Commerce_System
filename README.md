@@ -4,9 +4,253 @@
 
 Signal Supply is an electronics store built for EECS 4413. It sells sample laptops, smartphones, audio gear, gaming accessories, wearables, and other electronics. Prices are displayed in Canadian dollars. Checkout uses simulated cards and payment outcomes.
 
-## Run locally
+## Local Setup Guide
 
-Use Node.js 22 and a development PostgreSQL database. Copy `.env.example` to `.env` and configure it for that database. Then run:
+Follow these instructions to run Signal Supply locally on your computer.
+
+### 1. Prerequisites
+
+Install the following software:
+
+- [Node.js 22](https://nodejs.org/en/download/archive/v22)
+- [Git](https://git-scm.com/downloads)
+- [Visual Studio Code](https://code.visualstudio.com/)
+
+Verify your installations by opening a terminal and running:
+
+```sh
+node -v
+npm -v
+git --version
+```
+
+### 2. Clone the Repository
+
+```sh
+git clone https://github.com/Faaz-S/E_Commerce_System.git
+cd E_Commerce_System
+code .
+```
+
+Open a new terminal inside VS Code using **Terminal → New Terminal**.
+
+### 3. Set Up the PostgreSQL Database
+
+The application uses PostgreSQL hosted on Neon.
+
+1. Visit [Neon](https://neon.com/) and create an account.
+2. Create a new project named `signal-supply-local`.
+3. Select an available database region.
+4. Open the project dashboard and click **Connect**.
+5. Enable connection pooling and copy the PostgreSQL connection string.
+6. Disable connection pooling and copy the direct connection string.
+
+The pooled connection string is used for application operations. The direct connection string is used for database migrations.
+
+### 4. Configure Environment Variables
+
+Create a `.env` file in the root directory by copying `.env.example`.
+
+On Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+On macOS or Linux:
+
+```sh
+cp .env.example .env
+```
+
+Open `.env` and configure the following variables:
+
+```env
+DATABASE_URL="YOUR_POOLED_NEON_CONNECTION_STRING"
+DIRECT_URL="YOUR_DIRECT_NEON_CONNECTION_STRING"
+
+SEED_ADMIN_EMAIL="admin@signal.example"
+SEED_ADMIN_PASSWORD="LocalAdmin!2026"
+
+SEED_CUSTOMER_EMAIL="customer@signal.example"
+SEED_CUSTOMER_PASSWORD="LocalCustomer!2026"
+
+RESEND_API_KEY=
+ORDER_EMAIL_FROM=
+```
+
+Replace the database connection placeholders with the complete connection strings copied from Neon.
+
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string used by the application |
+| `DIRECT_URL` | Direct database connection used for Prisma migrations |
+| `SEED_ADMIN_EMAIL` | Initial administrator account email |
+| `SEED_ADMIN_PASSWORD` | Initial administrator account password |
+| `SEED_CUSTOMER_EMAIL` | Initial customer account email |
+| `SEED_CUSTOMER_PASSWORD` | Initial customer account password |
+| `RESEND_API_KEY` | Optional API key for order confirmation emails |
+| `ORDER_EMAIL_FROM` | Optional sender address for confirmation emails |
+
+Custom seed account passwords must contain at least 12 characters. The example credentials above are intended for private local testing.
+
+**Important:** Keep the `.env` file private and never commit database credentials or API keys to GitHub.
+
+### 5. Install Dependencies
+
+```sh
+npm ci
+```
+
+This installs the project dependencies and automatically generates the Prisma database client.
+
+### 6. Initialize the Database
+
+Apply the database migrations:
+
+```sh
+npm run db:migrate
+```
+
+This creates the required database tables, relationships and constraints.
+
+Populate the database with sample data:
+
+```sh
+npm run db:seed
+```
+
+The seed script creates:
+
+- Sample electronics products and inventory
+- Customer and administrator accounts
+- Historical orders and sales
+- Sample product reviews
+- Inventory movement records
+
+### 7. Start the Application
+
+```sh
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+Keep the terminal running while using the application. Press `Ctrl + C` to stop the development server.
+
+### 8. Demo Accounts
+
+If you used the example environment variables above, you can sign in using the following accounts:
+
+| Account | Email | Password |
+| --- | --- | --- |
+| Administrator | `admin@signal.example` | `LocalAdmin!2026` |
+| Customer | `customer@signal.example` | `LocalCustomer!2026` |
+
+The administrator dashboard is available at [http://localhost:3000/admin](http://localhost:3000/admin).
+
+Customers may also create new accounts through the registration page.
+
+## Optional Email Configuration
+
+Signal Supply includes an optional Resend integration for sending order confirmation emails. All core application features work with email delivery disabled.
+
+### 1. Create a Resend API Key
+
+1. Visit [Resend](https://resend.com/) and create an account.
+2. Open the **API Keys** section of the dashboard.
+3. Click **Create API Key**.
+4. Name the key `Signal Supply Local`.
+5. Select **Sending access**.
+6. Create and copy the API key.
+
+### 2. Configure the Environment Variables
+
+Update your `.env` file:
+
+```env
+RESEND_API_KEY="re_your_actual_api_key"
+ORDER_EMAIL_FROM="Signal Supply <onboarding@resend.dev>"
+```
+
+The Resend testing sender is restricted to eligible test recipients. Use the email address associated with your Resend account when testing order confirmations.
+
+### 3. Configure a Verified Sending Domain
+
+To send confirmation emails to general customer email addresses:
+
+1. Open the **Domains** section in Resend.
+2. Add a domain that you control.
+3. Configure the DNS records provided by Resend.
+4. Wait for domain verification.
+5. Update the sender address in `.env`.
+
+For example:
+
+```env
+ORDER_EMAIL_FROM="Signal Supply <orders@yourdomain.com>"
+```
+
+See the [Resend documentation](https://resend.com/docs) for additional configuration details.
+
+### 4. Test Email Delivery
+
+Restart the application after updating the environment variables:
+
+```sh
+npm run dev
+```
+
+Register a customer with an eligible email address, add a product to the shopping bag and complete an approved simulated checkout.
+
+The application attempts to send an order confirmation email containing the order reference, purchased items and total cost.
+
+Email delivery is handled after the order is successfully recorded. An email delivery failure does not reverse the order or inventory changes.
+
+## Running Automated Tests
+
+The project includes unit tests, browser tests and automated GitHub Actions checks.
+
+### Code Quality and Unit Tests
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+### Playwright Browser and API Tests
+
+Install the Chromium browser:
+
+```sh
+npx playwright install chromium
+```
+
+Run the complete Playwright test suite:
+
+```sh
+npm run test:e2e
+```
+
+Use a disposable development database when running Playwright tests because the tests create accounts, orders and inventory changes.
+
+## Troubleshooting
+
+| Problem | Solution |
+| --- | --- |
+| Node.js or npm is not recognized | Install Node.js and restart the terminal. |
+| PowerShell blocks npm scripts | Replace `npm` with `npm.cmd`. |
+| Products are missing | Verify the database connection and run the migrations and seed script. |
+| Database authentication fails | Copy the complete connection strings again from Neon. |
+| Administrator login fails | Verify the seed credentials. Existing account passwords are preserved when reseeding. |
+| Port 3000 is unavailable | Use the alternative port displayed in the terminal. |
+| Confirmation emails are missing | Verify the Resend API key, sender address and recipient restrictions. |
+
+## Quick Start
+
+Once the required software and environment variables have been configured, run:
 
 ```sh
 npm ci
@@ -15,7 +259,11 @@ npm run db:seed
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The seed creates sample products, stock levels, demo accounts, and historical orders. On Windows, use `npm.cmd` if PowerShell blocks the npm script wrapper.
+After completing the initial setup, subsequent development sessions normally only require:
+
+```sh
+npm run dev
+```
 
 ## Store features
 
